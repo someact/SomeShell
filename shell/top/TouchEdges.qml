@@ -14,6 +14,9 @@ import qs.core
 //           one opens the overview. The mouse on it shows the dock as well
 //           (the strip covers the dock's own edge)
 // Left and right edges are Hyprland's own workspace swipe (input.lua).
+// Widths: a real finger's contact point lands a few millimetres in from the
+// glass edge (12 and 8 px, about 2 and 1.3 mm on the Pad 6, only ever caught
+// scripted touches), so the strips are about 4.5 and 3.5 mm there.
 Scope {
     id: root
 
@@ -31,7 +34,8 @@ Scope {
         anchors.top: true
         anchors.left: true
         anchors.right: true
-        implicitHeight: 12
+        // Inside the band (40 px), under the bar
+        implicitHeight: Math.min(28, Theme.shape.band)
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "someshell:edge"
@@ -60,7 +64,7 @@ Scope {
         anchors.bottom: true
         anchors.left: true
         anchors.right: true
-        implicitHeight: Theme.shape.floatGap
+        implicitHeight: 20
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "someshell:edge"
