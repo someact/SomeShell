@@ -20,6 +20,7 @@ Singleton {
     property alias capture: adapter.capture
     property alias keepAwake: adapter.keepAwake
     property alias battery: adapter.battery
+    property alias osk: adapter.osk
     readonly property bool loaded: file.loaded
 
     FileView {
@@ -50,6 +51,15 @@ Singleton {
                 property bool follow: true
                 property string monitor: ""
                 // The island's style and color are part of the look: desktop.json (Desktop)
+            }
+
+            // The on-screen keys (osk/OskWindow.qml): docked along the bottom,
+            // or floating at x, y (logical px on its monitor; -1 = centred
+            // near the bottom)
+            property JsonObject osk: JsonObject {
+                property bool floating: false
+                property real x: -1
+                property real y: -1
             }
 
             property JsonObject lock: JsonObject {

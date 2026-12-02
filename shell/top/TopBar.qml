@@ -42,10 +42,25 @@ PanelWindow {
 
     // A click outside the open island closes it (not while a finger pulls
     // it down from the edge: that finger is on the edge's window)
+    // The on-screen keys' window joins the grab only once the island has the
+    // keyboard: listed from the start, a floating keyboard's window (it
+    // covers the monitor) took the grab's focus and the island got none
     HyprlandFocusGrab {
-        windows: Ui.oskWindow ? [win, Ui.oskWindow] : [win]
+        id: grab
+        windows: Ui.oskWindow && oskJoin.joined ? [win, Ui.oskWindow] : [win]
         active: win.islandHere && Ui.open && Ui.pull < 0
         onCleared: Ui.close()
+        onActiveChanged: {
+            oskJoin.joined = false;
+            if (active)
+                oskJoin.restart();
+        }
+    }
+    Timer {
+        id: oskJoin
+        property bool joined: false
+        interval: 150
+        onTriggered: joined = true
     }
 
     Badge {

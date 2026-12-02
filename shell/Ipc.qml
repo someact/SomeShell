@@ -434,9 +434,12 @@ Scope {
         function open(): void { Ui.osk = true; Ui.oskAuto = false; }
         function close(): void { Ui.osk = false; Ui.oskAuto = false; }
         function toggle(): void { Ui.toggleOsk(); }
+        // Docked along the bottom, or floating (dragged by its grip)
+        function float(on: bool): void { Config.osk.floating = on; }
         function state(): string {
             const w = Ui.oskWindow;
             return JSON.stringify({ shown: Ui.osk, auto: Ui.oskAuto, window: w !== null,
+                floating: Config.osk.floating, x: w?.fx ?? -1, y: w?.fy ?? -1, w: w?.floatW ?? 0, h: w?.floatH ?? 0,
                 monitor: w?.screen?.name ?? "", height: w?.implicitHeight ?? 0,
                 layout: Keyboard.code, index: Keyboard.index, virtual: Keyboard.virtualName });
         }

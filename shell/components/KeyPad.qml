@@ -8,7 +8,7 @@ import QtQuick
 //                               Shift (or Caps Lock on a letter) applies, and
 //                               the character it makes in `layout`
 //   special(name)               backspace (repeats while held), enter, tab,
-//                               esc, left, right, layout, hide
+//                               esc, left, right, layout, float, hide
 // Keycaps show `layout`'s characters: "us" or "th" (others show US).
 // `apps` adds Tab, Esc and the arrows (for apps; not on a password page).
 Item {
@@ -19,8 +19,13 @@ Item {
     property bool apps: true
     property bool showLayout: true
     property bool showHide: true
+    // A key that docks or floats the keys (the shell's; `floating` picks its icon)
+    property bool showFloat: false
+    property bool floating: false
 
     property color bg: "#1b1b1b"
+    // The backdrop behind the keys (transparent when a frame draws its own)
+    property color fill: bg
     property color keyColor: "#2a2a2a"
     // Special keys: halfway between the background and a key
     property color modColor: Qt.tint(bg, Qt.rgba(keyColor.r, keyColor.g, keyColor.b, 0.5))
@@ -94,8 +99,8 @@ Item {
         [{ name: "tab", w: 1.5, app: true }, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, { code: 43, w: 1.5 }],
         [{ name: "caps", w: 1.75 }, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, { name: "enter", w: 2.25 }],
         [{ name: "shift", w: 2.25 }, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, { name: "shift", w: 2.75 }],
-        [{ name: "layout", w: 2 }, { name: "esc", w: 1.5, app: true }, { name: "space", w: 7 },
-         { name: "left", w: 1, app: true }, { name: "right", w: 1, app: true }, { name: "hide", w: 2.5 }]
+        [{ name: "layout", w: 2 }, { name: "esc", w: 1.5, app: true }, { name: "space", w: 6 },
+         { name: "left", w: 1, app: true }, { name: "right", w: 1, app: true }, { name: "float", w: 1 }, { name: "hide", w: 2.5 }]
     ]
 
     readonly property var glyphs: ({
@@ -123,7 +128,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: pad.bg
+        color: pad.fill
     }
     // Taps between keys land here and go nowhere (not to the window below)
     MouseArea {
@@ -153,6 +158,7 @@ Item {
                         readonly property real w: k.w ?? 1
                         readonly property bool gapOnly: k.app === true && !pad.apps
                             || k.name === "layout" && !pad.showLayout || k.name === "hide" && !pad.showHide
+                            || k.name === "float" && !pad.showFloat
                         readonly property bool isChar: k.code !== undefined
                         readonly property bool lit: k.name === "shift" && pad.shift || k.name === "caps" && pad.caps
                         readonly property bool down: area.pressed
@@ -168,7 +174,8 @@ Item {
                         Text {
                             visible: !key.gapOnly
                             anchors.centerIn: parent
-                            readonly property var gl: pad.glyphs[key.k.name]
+                            readonly property var gl: key.k.name === "float"
+                                ? (pad.floating ? ["dock_to_bottom", "▁"] : ["picture_in_picture", "▭"]) : pad.glyphs[key.k.name]
                             readonly property bool icon: gl !== undefined && pad.iconFamily !== ""
                             text: key.isChar ? pad.capText(pad.charFor(key.k.code))
                                 : key.k.name === "layout" ? pad.layoutLabel
@@ -183,7 +190,7 @@ Item {
                             readonly property bool word: !key.isChar && !icon && text.length > 1
                             font.pixelSize: key.isChar ? Math.round(pad.keyH * 0.4)
                                 : word || !gl ? Math.round(pad.keyH * 0.28) : Math.round(pad.keyH * 0.42)
-                            font.letterSpacing: key.isChar ? 0 : font.pixelSize * 0.08
+                            font.letterSpacing: key.isChar ? 0 : Math.round(pad.keyH * 0.28) * 0.08
                         }
                         MouseArea {
                             id: area
