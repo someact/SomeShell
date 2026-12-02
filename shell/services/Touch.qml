@@ -16,6 +16,9 @@ import qs.core
 //               ydotool do not count
 //   touchMode   the last input was a finger (a pointer, pen or keyboard
 //               ends it; the shell's own uinput keys do not)
+//   hasKeyboard a real keyboard is connected (letter keys; not ydotool,
+//               the volume or power buttons): the on-screen keys then never
+//               come up by themselves
 //   access      the inputs can be read (the input group); without it
 //               touchMode stays false
 Singleton {
@@ -30,6 +33,7 @@ Singleton {
 
     readonly property bool hasTouch: touchScreens.length > 0
     readonly property bool hasPen: pens.length > 0
+    readonly property bool hasKeyboard: keyboards.length > 0
     readonly property bool hasMouse: pointers.some(p => used[p.id] === true)
     readonly property string monitor: hasTouch ? Displays.panel : ""
     property bool touchMode: false

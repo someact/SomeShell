@@ -5,7 +5,8 @@ import qs.core
 import qs.components
 import qs.services
 
-// Settings 03 Input: keyboard repeat, mouse, touchpad and pen tablet.
+// Settings 03 Input: keyboard repeat, mouse, touchpad, pen tablet and the
+// touch screen (the on-screen keys' tray button: shell.json, not hypr.json).
 // A section shows only where the machine has the device (from `hyprctl
 // devices`). Everything goes to hypr.json and applies live (HyprConfig).
 // Fallbacks are the values in hypr/core/input.lua and Hyprland's defaults.
@@ -219,6 +220,24 @@ Flickable {
                 Switch {
                     checked: root.tabletEntry.left_handed ?? false
                     onToggled: on => HyprConfig.setDevice(root.tablet, "left_handed", on)
+                }
+            }
+        }
+
+        // ── Touch screen (only with one) ──
+        SetSection {
+            visible: Touch.hasTouch
+            text: "Touch screen"
+        }
+        Column {
+            visible: Touch.hasTouch
+            width: parent.width
+            SetRow {
+                label: "Keyboard button in the tray"
+                hint: "Shows or hides the on-screen keys. The Control tile works either way."
+                Switch {
+                    checked: Config.osk.trayButton
+                    onToggled: on => Config.osk.trayButton = on
                 }
             }
         }

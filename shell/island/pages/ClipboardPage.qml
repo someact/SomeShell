@@ -123,7 +123,7 @@ Item {
                 clip: true
                 focus: true
                 // A finger that focuses it brings up the on-screen keys
-                onActiveFocusChanged: if (activeFocus && Touch.touchMode) Ui.oskForField()
+                onActiveFocusChanged: if (activeFocus && Touch.touchMode && !Touch.hasKeyboard) Ui.oskForField()
                 onTextChanged: {
                     if (text !== "")
                         Ui.openedByHover = false;

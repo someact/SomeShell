@@ -91,11 +91,12 @@ Item {
             }
         }
 
-        // On-screen keyboard: only with a touch screen; lit while it shows
+        // On-screen keyboard: only with a touch screen (and while the setting
+        // keeps it); lit while it shows
         Tap {
             id: oskTap
             anchors.verticalCenter: parent.verticalCenter
-            visible: Touch.hasTouch
+            visible: Touch.hasTouch && Config.osk.trayButton
             implicitWidth: 28
             implicitHeight: 28
             onClicked: Ui.toggleOsk()

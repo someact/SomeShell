@@ -48,7 +48,7 @@ FocusScope {
         anchors.fill: parent
         onPressed: {
             root.forceActiveFocus();
-            if (Touch.hasTouch && Touch.touchMode)
+            if (Touch.hasTouch && Touch.touchMode && !Touch.hasKeyboard)
                 root.keysShown = true;
         }
     }

@@ -48,7 +48,7 @@ Rectangle {
         echoMode: root.secret ? TextInput.Password : TextInput.Normal
         clip: true
         // A finger that focuses it brings up the on-screen keys
-        onActiveFocusChanged: if (activeFocus && Touch.touchMode) Ui.oskForField()
+        onActiveFocusChanged: if (activeFocus && Touch.touchMode && !Touch.hasKeyboard) Ui.oskForField()
         onAccepted: root.accepted(text)
         onTextEdited: root.edited(text)
         Keys.onEscapePressed: event => { event.accepted = false; }

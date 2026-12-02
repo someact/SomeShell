@@ -58,6 +58,8 @@ Singleton {
             // near the bottom)
             property JsonObject osk: JsonObject {
                 property bool floating: false
+                // The tray's keyboard button (with a touch screen)
+                property bool trayButton: true
                 property real x: -1
                 property real y: -1
             }
