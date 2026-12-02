@@ -49,6 +49,8 @@ Scope {
 
         function lock(): void { Locker.lock(); }
         function preview(): void { Locker.showPreview(); }
+        // Ends a preview (never a real lock)
+        function close(): void { if (Locker.preview) { Locker.password = ""; Locker.preview = false; } }
         function state(): string {
             return JSON.stringify({ locked: Locker.locked, preview: Locker.preview, fails: Locker.fails, checking: Locker.checking, typed: Locker.password.length });
         }
@@ -422,6 +424,21 @@ Scope {
                 hasMouse: Touch.hasMouse, touchMode: Touch.touchMode, last: Touch.last, access: Touch.access,
                 touchScreens: Touch.touchScreens, pens: Touch.pens,
                 pointers: Touch.pointers.map(p => p.name + (Touch.used[p.id] ? " (used)" : "")), keyboards: Touch.keyboards });
+        }
+    }
+
+    IpcHandler {
+        target: "osk"
+
+        // The on-screen keyboard: open, close, toggle, or what it is doing
+        function open(): void { Ui.osk = true; Ui.oskAuto = false; }
+        function close(): void { Ui.osk = false; Ui.oskAuto = false; }
+        function toggle(): void { Ui.toggleOsk(); }
+        function state(): string {
+            const w = Ui.oskWindow;
+            return JSON.stringify({ shown: Ui.osk, auto: Ui.oskAuto, window: w !== null,
+                monitor: w?.screen?.name ?? "", height: w?.implicitHeight ?? 0,
+                layout: Keyboard.code, index: Keyboard.index, virtual: Keyboard.virtualName });
         }
     }
 }

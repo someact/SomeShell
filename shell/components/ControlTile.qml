@@ -35,7 +35,7 @@ Item {
             net: net, bt: bt, sound: sound, night: night, dnd: dnd, awake: awake, game: game,
             brightness: brightness, shot: shot, record: record,
             dark: dark, mic: mic, picker: picker, clipboard: clipboard, wallpaper: wallpaper, preset: preset, lock: lock, share: share,
-            warp: warp, battery: battery
+            warp: warp, battery: battery, osk: osk
         })[root.kind] ?? null
     }
     Connections {
@@ -277,6 +277,18 @@ Item {
             more: true
             onClicked: Ui.openPage("search", false, "/preset ")
             onOpened: Ui.edit("presets")
+        }
+    }
+    // On-screen keyboard: shows or hides the keys (for apps; shell fields
+    // bring them up by themselves when a finger focuses them)
+    Component {
+        id: osk
+        Tile {
+            icon: "keyboard"
+            label: "Keyboard"
+            sub: Ui.osk ? "Showing" : "On-screen keys"
+            active: Ui.osk
+            onClicked: Ui.toggleOsk()
         }
     }
     Component {

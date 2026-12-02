@@ -1,5 +1,6 @@
 import QtQuick
 import qs.core
+import qs.services
 
 // A one-line text field on the island. Enter calls `accepted`.
 //   Field { placeholder: "Password"; secret: true; onAccepted: ... }
@@ -46,6 +47,8 @@ Rectangle {
         font.pixelSize: Theme.font.small
         echoMode: root.secret ? TextInput.Password : TextInput.Normal
         clip: true
+        // A finger that focuses it brings up the on-screen keys
+        onActiveFocusChanged: if (activeFocus && Touch.touchMode) Ui.oskForField()
         onAccepted: root.accepted(text)
         onTextEdited: root.edited(text)
         Keys.onEscapePressed: event => { event.accepted = false; }

@@ -122,6 +122,8 @@ Item {
                 font.pixelSize: 22
                 clip: true
                 focus: true
+                // A finger that focuses it brings up the on-screen keys
+                onActiveFocusChanged: if (activeFocus && Touch.touchMode) Ui.oskForField()
                 onTextChanged: {
                     if (text !== "")
                         Ui.openedByHover = false;

@@ -43,7 +43,7 @@ PanelWindow {
     // A click outside the open island closes it (not while a finger pulls
     // it down from the edge: that finger is on the edge's window)
     HyprlandFocusGrab {
-        windows: [win]
+        windows: Ui.oskWindow ? [win, Ui.oskWindow] : [win]
         active: win.islandHere && Ui.open && Ui.pull < 0
         onCleared: Ui.close()
     }

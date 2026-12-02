@@ -7,6 +7,11 @@ import QtQuick.Shapes
 // SDDM gives `sddm`, `userModel`, `sessionModel`, `keyboard` and `config`.
 // Colors come from theme.conf (install.sh writes the wallpaper's palette),
 // Mitr from fonts/ (install.sh copies it; SDDM cannot read the user's fonts).
+// On-screen keys: KeyPad.qml (the shell's components/KeyPad.qml, copied by
+// install.sh) types straight into the password; shown by the Keyboard button
+// or a tap by finger, where install.sh found a touch screen (`touch`).
+// Android (`android`, where android/install.sh set up the root service):
+// writes /run/someshell-sddm/android, which starts someshell-android.service.
 Rectangle {
     id: root
 
@@ -23,6 +28,8 @@ Rectangle {
     readonly property real u: Math.min(width / 100, height / 56.25)
     readonly property real col: 20.5 * u
     readonly property real capSize: Math.max(10, 0.78 * u)
+    readonly property bool hasTouch: config.touch === "true"
+    readonly property bool hasAndroid: config.android === "true"
 
     color: paper
 
@@ -38,6 +45,20 @@ Rectangle {
     property int fails: 0
     property bool checking: false
     property string message: ""
+    property bool keysShown: false
+    // The keys' own layout (they type the text itself, so the system's
+    // layout does not matter)
+    property string padLayout: "us"
+    // Things at the bottom step aside for the keys
+    property real low: keysShown ? 0 : 1
+    Behavior on low { NumberAnimation { duration: 150 } }
+
+    function android() {
+        const x = new XMLHttpRequest();
+        x.open("PUT", "file:///run/someshell-sddm/android");
+        x.send("1");
+        message = "Restarting into Android";
+    }
 
     // Model rows by index (SDDM's models are QAbstractListModels)
     readonly property string userName: userAt(userIndex, Qt.UserRole + 1)
@@ -101,9 +122,14 @@ Rectangle {
         focus: true
         Component.onCompleted: forceActiveFocus()
 
+        // A tap wakes the page; a finger's brings up the keys
         MouseArea {
             anchors.fill: parent
-            onPressed: keys.forceActiveFocus()
+            onPressed: mouse => {
+                keys.forceActiveFocus();
+                if (root.hasTouch && mouse.source !== Qt.MouseEventNotSynthesized)
+                    root.keysShown = true;
+            }
         }
 
         Keys.onPressed: event => {
@@ -173,7 +199,8 @@ Rectangle {
         signal clicked
         readonly property bool down: pbMouse.pressed
         width: pbText.implicitWidth + 2.4 * root.u
-        height: 2.6 * root.u
+        // At least 40 px: a finger target
+        height: Math.max(40, 2.6 * root.u)
         Rectangle {
             anchors.fill: parent
             radius: height / 2
@@ -373,7 +400,8 @@ Rectangle {
         x: root.col
         width: 30 * root.u
         height: formCol.implicitHeight
-        y: (root.height - height) / 2
+        // Lifts above the on-screen keys while they show
+        y: Math.min((root.height - height) / 2, root.height - pad.height * (1 - root.low) - height - 3 * root.u)
         property real shakeX: 0
         transform: Translate { x: form.shakeX }
 
@@ -507,7 +535,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.rightMargin: 7.5 * root.u
         anchors.verticalCenter: parent.verticalCenter
-        opacity: root.step(4)
+        opacity: root.step(4) * root.low
 
         property real sweep: root.sec * 6
         Behavior on sweep {
@@ -570,7 +598,7 @@ Rectangle {
         x: root.col
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 6.4 * root.u
-        opacity: root.step(5)
+        opacity: root.step(5) * root.low
 
         Cap {
             visible: root.message !== ""
@@ -604,7 +632,8 @@ Rectangle {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 6.4 * root.u
         spacing: 0.8 * root.u
-        opacity: root.step(5)
+        opacity: root.step(5) * root.low
+        visible: opacity > 0
 
         PowerButton {
             visible: sddm.canSuspend
@@ -617,14 +646,59 @@ Rectangle {
             onClicked: sddm.reboot()
         }
         PowerButton {
+            visible: root.hasAndroid
+            label: "Android"
+            onClicked: root.android()
+        }
+        PowerButton {
             visible: sddm.canPowerOff
             label: "Shut down"
             onClicked: sddm.powerOff()
+        }
+        PowerButton {
+            visible: root.hasTouch
+            label: "Keyboard"
+            onClicked: {
+                root.keysShown = !root.keysShown;
+                keys.forceActiveFocus();
+            }
+        }
+    }
+
+    // ── On-screen keys: typed straight into the password ──
+    KeyPad {
+        id: pad
+        width: parent.width
+        y: root.keysShown ? parent.height - height : parent.height
+        visible: y < parent.height
+        Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        apps: false
+        layout: root.padLayout
+        bg: root.paper
+        keyColor: root.raised
+        fg: root.ink
+        mute: root.mute
+        accent: root.ink
+        accentFg: root.paper
+        family: root.family
+        onTyped: (code, shifted, text) => {
+            if (!root.checking)
+                root.password += text;
+        }
+        onSpecial: name => {
+            if (name === "backspace")
+                root.password = root.password.slice(0, -1);
+            else if (name === "enter")
+                root.submit();
+            else if (name === "layout")
+                root.padLayout = root.padLayout === "us" ? "th" : "us";
+            else if (name === "hide")
+                root.keysShown = false;
         }
     }
 
     // ── Print marks ──
     Plus { x: root.width - 3 * root.u - width; y: 3 * root.u; opacity: root.step(1) }
-    Plus { x: root.width - 3 * root.u - width; y: root.height - 3 * root.u - height; opacity: root.step(5) }
+    Plus { x: root.width - 3 * root.u - width; y: root.height - 3 * root.u - height; opacity: root.step(5) * root.low }
     Plus { x: root.col - width / 2; y: 12.6 * root.u; opacity: root.step(2) }
 }

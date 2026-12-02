@@ -28,7 +28,8 @@ home=$(getent passwd "$user" | cut -d: -f6)
 state=$(sudo -u "$user" sh -c 'echo "${XDG_STATE_HOME:-$HOME/.local/state}"')
 
 install -d "$dest/fonts"
-install -m 644 "$here/someshell/Main.qml" "$here/someshell/metadata.desktop" "$dest/"
+# KeyPad.qml is a link to the shell's on-screen keys (install copies the file)
+install -m 644 "$here/someshell/Main.qml" "$here/someshell/KeyPad.qml" "$here/someshell/metadata.desktop" "$dest/"
 
 # Mitr: from the user's fonts, else downloaded (the same files the setup uses)
 for face in Light Regular Medium SemiBold; do
@@ -60,6 +61,18 @@ if [ -f "$palette" ] && command -v jq >/dev/null; then
           "error=\($p.error)"
     ' "$palette" > "$dest/theme.conf"
 fi
+# On-screen keys where a touch screen exists; Android where android/install.sh
+# set up its root service (the greeter starts it by writing a file)
+touch=false
+for dev in /sys/class/input/event*; do
+    if udevadm info -q property "$dev" 2>/dev/null | grep -qx ID_INPUT_TOUCHSCREEN=1; then
+        touch=true
+        break
+    fi
+done
+android=false
+systemctl is-enabled someshell-android.path >/dev/null 2>&1 && android=true
+printf 'touch=%s\nandroid=%s\n' "$touch" "$android" >> "$dest/theme.conf"
 chmod 644 "$dest/theme.conf"
 
 install -d /etc/sddm.conf.d
@@ -69,8 +82,13 @@ cat > "$conf" <<'CONF'
 Current=someshell
 
 [General]
-# No on-screen keyboard (an earlier theme may have turned it on)
+# No on-screen keyboard (an earlier theme may have turned it on): the theme
+# draws its own keys
 InputMethod=
+# The greeter may write files (Qt's XMLHttpRequest PUT): the Android button
+# writes /run/someshell-sddm/android (the sddm user's folder that
+# someshell-android.path watches)
+GreeterEnvironment=QML_XHR_ALLOW_FILE_WRITE=1
 CONF
 
 echo "SDDM now uses the SomeShell theme. Test it without logging out:"

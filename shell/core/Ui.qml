@@ -249,7 +249,27 @@ Singleton {
     // monitor shows (Dock.qml); by touch it stays a few seconds
     signal dockReveal(string monitorName, bool byTouch)
 
+    // The on-screen keyboard (osk/Osk.qml). `oskAuto`: opened by a finger on
+    // a shell field, so it goes away with the island
+    property bool osk: false
+    property bool oskAuto: false
+    property var oskWindow: null
+    function toggleOsk() {
+        osk = !osk;
+        oskAuto = false;
+    }
+    function oskForField() {
+        if (!osk) {
+            osk = true;
+            oskAuto = true;
+        }
+    }
+
     function close() {
+        if (oskAuto) {
+            osk = false;
+            oskAuto = false;
+        }
         kbItem = null;
         open = false;
         extra = "";

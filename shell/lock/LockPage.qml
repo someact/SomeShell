@@ -11,6 +11,11 @@ import qs.services
 // the date and a barcode top left, a few lines top right, the password in
 // the middle, the seconds as a big circle, status lines bottom left, the
 // player bottom right. Typing goes to Locker; this page only draws it.
+// With a touch screen, on-screen keys (components/KeyPad.qml) type straight
+// into the password: a tap on the page in touch mode or the keyboard button
+// brings them up. The power button opens Sleep, Restart, Android (where the
+// root service for it is installed) and Shut down; in a preview it only says
+// what it would run.
 FocusScope {
     id: root
 
@@ -38,9 +43,41 @@ FocusScope {
         color: root.c.bg
     }
 
+    // A tap wakes the page; a finger's brings up the keys
     MouseArea {
         anchors.fill: parent
-        onPressed: root.forceActiveFocus()
+        onPressed: {
+            root.forceActiveFocus();
+            if (Touch.hasTouch && Touch.touchMode)
+                root.keysShown = true;
+        }
+    }
+
+    property bool keysShown: false
+    property bool powerOpen: false
+    property string powerNote: ""
+    // Things at the bottom step aside for the keys
+    readonly property real lowAway: keysShown ? 0 : 1
+    property real low: lowAway
+    Behavior on low { NumberAnimation { duration: Motion.fast } }
+
+    readonly property var powerActions: [
+        { name: "Sleep", command: ["systemctl", "suspend"] },
+        { name: "Restart", command: ["systemctl", "reboot"] }
+    ].concat(DualBoot.available && DualBoot.service ? [{ name: "Android", android: true }] : [], [
+        { name: "Shut down", command: ["systemctl", "poweroff"] }
+    ])
+    function runPower(a) {
+        const dry = Locker.preview || Quickshell.env("SOMESHELL_DRY_POWER") === "1";
+        powerOpen = false;
+        if (dry) {
+            powerNote = "Would run: " + (a.android ? "systemctl start someshell-android.service" : a.command.join(" "));
+            return;
+        }
+        if (a.android)
+            DualBoot.go();
+        else
+            Quickshell.execDetached(a.command);
     }
 
     Keys.onPressed: event => {
@@ -173,7 +210,8 @@ FocusScope {
         x: root.col
         width: 30 * root.u
         height: formCol.implicitHeight
-        y: (root.height - height) / 2
+        // Lifts above the on-screen keys while they show
+        y: Math.min((root.height - height) / 2, root.height - keys.height * (1 - root.low) - height - 3 * root.u)
         property real shake: 0
         transform: Translate { x: form.shake }
 
@@ -296,7 +334,7 @@ FocusScope {
         anchors.right: parent.right
         anchors.rightMargin: 7.5 * root.u
         anchors.verticalCenter: parent.verticalCenter
-        opacity: root.step(4)
+        opacity: root.step(4) * root.low
 
         property real sweep: s * 6
         Behavior on sweep {
@@ -359,7 +397,7 @@ FocusScope {
         x: root.col
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 6.4 * root.u
-        opacity: root.step(5)
+        opacity: root.step(5) * root.low
 
         Txt {
             caps: true
@@ -397,15 +435,21 @@ FocusScope {
         }
     }
 
-    // ── Bottom right: the player, while something plays ──
+    // ── Bottom right: the player while something plays (or the power row
+    // while open), then the keyboard and power buttons ──
     Row {
-        visible: Media.active
         anchors.right: parent.right
         anchors.rightMargin: 7.5 * root.u
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 6.4 * root.u
         spacing: 1.4 * root.u
-        opacity: root.step(5)
+        opacity: root.step(5) * root.low
+        visible: opacity > 0
+
+    Row {
+        visible: Media.active && !root.powerOpen
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 1.4 * root.u
 
         CoverRing {
             anchors.verticalCenter: parent.verticalCenter
@@ -457,8 +501,91 @@ FocusScope {
         }
     }
 
+    Row {
+        visible: root.powerOpen
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 0.8 * root.u
+        Repeater {
+            model: root.powerActions
+            PowerPill {
+                required property var modelData
+                u: root.u
+                label: modelData.name
+                onClicked: root.runPower(modelData)
+            }
+        }
+    }
+    LockButton {
+        visible: Touch.hasTouch
+        anchors.verticalCenter: parent.verticalCenter
+        u: root.u
+        icon: "keyboard"
+        on: root.keysShown
+        onClicked: {
+            root.keysShown = !root.keysShown;
+            root.forceActiveFocus();
+        }
+    }
+    LockButton {
+        anchors.verticalCenter: parent.verticalCenter
+        u: root.u
+        icon: root.powerOpen ? "close" : "power_settings_new"
+        onClicked: {
+            root.powerOpen = !root.powerOpen;
+            root.powerNote = "";
+            root.forceActiveFocus();
+        }
+    }
+    }
+
+    // What a preview's power button would have run
+    Txt {
+        visible: root.powerNote !== ""
+        anchors.right: parent.right
+        anchors.rightMargin: 7.5 * root.u
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 3.4 * root.u
+        caps: true
+        size: Math.max(10, 0.78 * root.u)
+        color: root.c.mute
+        text: root.powerNote
+        opacity: root.low
+    }
+
+    // ── On-screen keys: typed straight into the password ──
+    KeyPad {
+        id: keys
+        width: parent.width
+        y: root.keysShown ? parent.height - height : parent.height
+        visible: y < parent.height
+        Behavior on y { NumberAnimation { duration: Motion.normal; easing.type: Motion.easing } }
+        apps: false
+        layout: Keyboard.code === "TH" ? "th" : "us"
+        layoutLabel: Keyboard.code || "EN"
+        bg: root.c.bg
+        keyColor: root.c.raised
+        fg: root.c.fg
+        mute: root.c.mute
+        accent: root.c.accent
+        accentFg: root.c.onAccent
+        family: Theme.font.family
+        iconFamily: Theme.font.icons
+        iconAxes: ({ "FILL": 0, "wght": 300, "opsz": 24 })
+        onTyped: (code, shifted, text) => Locker.add(text)
+        onSpecial: name => {
+            if (name === "backspace")
+                Locker.erase();
+            else if (name === "enter")
+                Locker.submit();
+            else if (name === "layout")
+                Keyboard.next();
+            else if (name === "hide")
+                root.keysShown = false;
+        }
+    }
+
     // ── Print marks ──
     Plus { x: root.width - 3 * root.u - width; y: 3 * root.u; size: 1.4 * root.u; color: root.c.mute; opacity: root.step(1) }
-    Plus { x: root.width - 3 * root.u - width; y: root.height - 3 * root.u - height; size: 1.4 * root.u; color: root.c.mute; opacity: root.step(5) }
+    Plus { x: root.width - 3 * root.u - width; y: root.height - 3 * root.u - height; size: 1.4 * root.u; color: root.c.mute; opacity: root.step(5) * root.low }
     Plus { x: root.col - width / 2; y: 12.6 * root.u; size: 1.4 * root.u; color: root.c.mute; opacity: root.step(2) }
 }

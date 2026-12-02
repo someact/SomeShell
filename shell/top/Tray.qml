@@ -91,6 +91,23 @@ Item {
             }
         }
 
+        // On-screen keyboard: only with a touch screen; lit while it shows
+        Tap {
+            id: oskTap
+            anchors.verticalCenter: parent.verticalCenter
+            visible: Touch.hasTouch
+            implicitWidth: 28
+            implicitHeight: 28
+            onClicked: Ui.toggleOsk()
+            Icon {
+                anchors.centerIn: parent
+                size: 18
+                filled: Ui.osk
+                color: oskTap.pressed ? oskTap.fg : Ui.osk ? Theme.ink.accent : oskTap.fg
+                name: "keyboard"
+            }
+        }
+
         // Keyboard layout: a click switches to the next one
         Tap {
             id: layoutTap

@@ -6,11 +6,22 @@ import qs.core
 
 // Dual boot with Android through the A/B slots (lib/android.sh). Checked once
 // at start; the power page shows "Android" only where `available`.
+// `service`: `sudo android/install.sh` has installed someshell-android.service
+// (a root copy of android.sh that wheel users may start through polkit). Then
+// no password is needed, which the lock screen relies on: it offers Android
+// only with the service.
 Singleton {
     id: root
 
     readonly property string script: Quickshell.shellDir + "/lib/android.sh"
     property bool available: false
+    property bool service: false
+
+    Process {
+        running: true
+        command: ["systemctl", "cat", "someshell-android.service"]
+        onExited: code => root.service = code === 0
+    }
 
     Process {
         running: true
@@ -23,7 +34,20 @@ Singleton {
     // Sets the other slot active and restarts. Without passwordless sudo it
     // asks for the password in the terminal (apps.terminal, kitty by default).
     function go() {
-        goProc.running = true;
+        if (service)
+            unitProc.running = true;
+        else
+            goProc.running = true;
+    }
+
+    Process {
+        id: unitProc
+        command: ["systemctl", "start", "--no-ask-password", "someshell-android.service"]
+        stderr: StdioCollector { id: unitErr }
+        onExited: code => {
+            if (code !== 0)
+                Ui.showAlert("Android", unitErr.text.trim() || "Could not start someshell-android.service", "Power", "android");
+        }
     }
     // Test mode: say which slot it would start, nothing changes
     function plan() {

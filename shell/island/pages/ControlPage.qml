@@ -36,7 +36,7 @@ Item {
     }
     readonly property bool editing: Ui.controlEdit
     // The kinds this machine can show (WARP only with warp-cli)
-    readonly property var available: ControlTiles.kinds.filter(k => !k.needs || (k.needs === "warp" && Warp.installed) || (k.needs === "battery" && Battery.available))
+    readonly property var available: ControlTiles.kinds.filter(k => !k.needs || (k.needs === "warp" && Warp.installed) || (k.needs === "battery" && Battery.available) || (k.needs === "touch" && Touch.hasTouch))
 
     implicitWidth: 4 * cell + 3 * gap
     // The backlight may have been changed by another tool since

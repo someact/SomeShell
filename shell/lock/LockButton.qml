@@ -2,7 +2,7 @@ import QtQuick
 import qs.core
 import qs.components
 
-// A round outlined button on the lock page (the player). `on` fills it with
+// A round outlined button on the lock page (the player, keys, power). `on` fills it with
 // ink; pressing inverts it.
 Item {
     id: root
@@ -13,7 +13,8 @@ Item {
 
     readonly property var c: Theme.paper
     readonly property bool filled: on !== mouse.pressed
-    width: 2.4 * u
+    // At least 40 px: a finger target
+    width: Math.max(40, 2.4 * u)
     height: width
 
     Rectangle {

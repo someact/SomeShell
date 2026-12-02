@@ -10,6 +10,7 @@ import "edit"
 import "overview"
 import "lock"
 import "settings"
+import "osk"
 import qs.core
 import qs.services
 
@@ -89,6 +90,13 @@ ShellRoot {
     LazyLoader {
         active: Locker.shown
         Lock {}
+    }
+
+    // The on-screen keyboard, only while shown (never while locked: the lock
+    // page draws its own keys)
+    LazyLoader {
+        active: Ui.osk && !Locker.locked
+        OskWindow {}
     }
 
     // The settings window, only while open
