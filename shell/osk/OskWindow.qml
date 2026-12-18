@@ -150,6 +150,7 @@ PanelWindow {
             floating: win.floating
 
             onTyped: (code, shifted, text) => KeyInject.key(code, shifted)
+            onChord: (code, mods) => KeyInject.chord(code, mods)
             onSpecial: name => {
                 if (name === "layout")
                     Keyboard.next();

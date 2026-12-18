@@ -9,8 +9,13 @@ import QtQuick
 //                               the character it makes in `layout`
 //   special(name)               backspace (repeats while held), enter, tab,
 //                               esc, left, right, layout, float, hide
+//   chord(code, mods)           a key with Ctrl and/or Super: its key code
+//                               and the held modifiers ("ctrl", "super",
+//                               "shift"); sent instead of typed/special
 // Keycaps show `layout`'s characters: "us" or "th" (others show US).
-// `apps` adds Tab, Esc and the arrows (for apps; not on a password page).
+// `apps` adds Ctrl, Super, Tab, Esc and the arrows (for apps; not on a
+// password page). Shift, Ctrl and Super are one-shot: a tap arms one for the
+// next key, a second tap disarms it.
 Item {
     id: pad
 
@@ -41,9 +46,12 @@ Item {
 
     property bool shift: false
     property bool caps: false
+    property bool ctrl: false
+    property bool meta: false
 
     signal typed(int code, bool shifted, string text)
     signal special(string name)
+    signal chord(int code, var mods)
 
     readonly property real gap: Math.max(4, Math.round(width / 220))
     readonly property real pad2: gap * 2
@@ -99,9 +107,12 @@ Item {
         [{ name: "tab", w: 1.5, app: true }, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, { code: 43, w: 1.5 }],
         [{ name: "caps", w: 1.75 }, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, { name: "enter", w: 2.25 }],
         [{ name: "shift", w: 2.25 }, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, { name: "shift", w: 2.75 }],
-        [{ name: "layout", w: 2 }, { name: "esc", w: 1.5, app: true }, { name: "space", w: 6 },
-         { name: "left", w: 1, app: true }, { name: "right", w: 1, app: true }, { name: "float", w: 1 }, { name: "hide", w: 2.5 }]
+        [{ name: "ctrl", w: 1.5, app: true }, { name: "super", w: 1.5, app: true }, { name: "layout", w: 1.5 },
+         { name: "esc", w: 1.25, app: true }, { name: "space", w: 4.75 },
+         { name: "left", w: 1, app: true }, { name: "right", w: 1, app: true }, { name: "float", w: 1 }, { name: "hide", w: 1.5 }]
     ]
+    // Key codes of the special keys a modifier can go with
+    readonly property var namedCodes: ({ space: 57, backspace: 14, enter: 28, tab: 15, esc: 1, left: 105, right: 106 })
 
     readonly property var glyphs: ({
         backspace: ["backspace", "⌫"], enter: ["keyboard_return", "⏎"], tab: ["keyboard_tab", "⇥"],
@@ -109,7 +120,34 @@ Item {
         right: ["chevron_right", "›"], hide: ["keyboard_hide", "HIDE"]
     })
 
+    // The armed Ctrl/Super (and Shift with them) for the next key, disarmed
+    // as they are read; null when neither Ctrl nor Super is armed
+    function takeMods() {
+        if (!ctrl && !meta)
+            return null;
+        const m = [];
+        if (ctrl) m.push("ctrl");
+        if (meta) m.push("super");
+        if (shift) m.push("shift");
+        ctrl = meta = shift = false;
+        return m;
+    }
+
+    // Backspace while held: with Ctrl/Super armed, the chord repeats
+    property var holdMods: null
+    function backspace() {
+        if (holdMods)
+            chord(14, holdMods);
+        else
+            special("backspace");
+    }
+
     function press(k) {
+        const code = k.code ?? namedCodes[k.name];
+        if (code !== undefined && (ctrl || meta)) {
+            chord(code, takeMods());
+            return;
+        }
         if (k.code !== undefined) {
             const s = shiftedFor(k.code);
             typed(k.code, s, charFor(k.code));
@@ -118,6 +156,10 @@ Item {
         }
         if (k.name === "shift")
             shift = !shift;
+        else if (k.name === "ctrl")
+            ctrl = !ctrl;
+        else if (k.name === "super")
+            meta = !meta;
         else if (k.name === "caps")
             caps = !caps;
         else if (k.name === "space")
@@ -161,6 +203,7 @@ Item {
                             || k.name === "float" && !pad.showFloat
                         readonly property bool isChar: k.code !== undefined
                         readonly property bool lit: k.name === "shift" && pad.shift || k.name === "caps" && pad.caps
+                            || k.name === "ctrl" && pad.ctrl || k.name === "super" && pad.meta
                         readonly property bool down: area.pressed
                         width: pad.unit * w + pad.gap * (w - 1)
                         height: pad.keyH
@@ -180,6 +223,8 @@ Item {
                             text: key.isChar ? pad.capText(pad.charFor(key.k.code))
                                 : key.k.name === "layout" ? pad.layoutLabel
                                 : key.k.name === "esc" ? "ESC"
+                                : key.k.name === "ctrl" ? "CTRL"
+                                : key.k.name === "super" ? "SUPER"
                                 : key.k.name === "space" ? ""
                                 : gl ? gl[icon ? 0 : 1] : ""
                             color: key.down ? pad.bg : key.lit ? pad.accentFg : key.isChar ? pad.fg : pad.mute
@@ -198,7 +243,8 @@ Item {
                             anchors.fill: parent
                             onPressed: {
                                 if (key.k.name === "backspace") {
-                                    pad.special("backspace");
+                                    pad.holdMods = pad.takeMods();
+                                    pad.backspace();
                                     repeat.interval = 420;
                                     repeat.start();
                                 }
@@ -212,7 +258,7 @@ Item {
                             repeat: true
                             onTriggered: {
                                 interval = 60;
-                                pad.special("backspace");
+                                pad.backspace();
                             }
                         }
                     }

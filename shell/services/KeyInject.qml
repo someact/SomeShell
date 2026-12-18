@@ -28,6 +28,17 @@ Singleton {
         if (code !== undefined)
             key(code, false);
     }
+    // A key with modifiers held ("ctrl", "super", "shift"): down in order,
+    // the key, then up in reverse
+    readonly property var modCodes: ({ ctrl: 29, super: 125, shift: 42, alt: 56 })
+    function chord(code, mods) {
+        const held = (mods ?? []).map(m => modCodes[m]).filter(c => c !== undefined);
+        const k = held.map(c => c + ":1").concat([code + ":1", code + ":0"]);
+        for (let i = held.length - 1; i >= 0; i--)
+            k.push(held[i] + ":0");
+        queue = queue.concat(k);
+        flush();
+    }
 
     function flush() {
         if (send.running || queue.length === 0)
