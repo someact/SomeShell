@@ -1,6 +1,8 @@
 #include "json.hpp"
 
 #include <cctype>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <sstream>
 
@@ -231,6 +233,7 @@ bool Json::as_bool(bool def) const {
 }
 
 double Json::as_double(double def) const {
+    if (auto* v = std::get_if<Vec>(&data)) return v->v.x;
     if (auto* n = std::get_if<double>(&data)) return *n;
     if (auto* b = std::get_if<bool>(&data)) return *b ? 1.0 : 0.0;
     if (auto* s = std::get_if<std::string>(&data)) {
@@ -249,7 +252,59 @@ std::string Json::as_string(const std::string& def) const {
         return oss.str();
     }
     if (auto* b = std::get_if<bool>(&data)) return *b ? "true" : "false";
+    if (auto* v = std::get_if<Vec>(&data)) {
+        std::ostringstream oss;
+        for (int i = 0; i < v->n; ++i) oss << (i ? " " : "") << v->v[i];
+        return oss.str();
+    }
     return def;
+}
+
+std::string Json::dump() const {
+    std::string o;
+    auto quote = [&](const std::string& s) {
+        o += '"';
+        for (const char c : s) {
+            if (c == '"' || c == '\\') { o += '\\'; o += c; }
+            else if (static_cast<unsigned char>(c) < 0x20) {
+                char b[8];
+                std::snprintf(b, sizeof b, "\\u%04x", static_cast<unsigned>(c));
+                o += b;
+            } else o += c;
+        }
+        o += '"';
+    };
+    if (is_null()) return "null";
+    if (auto* n = std::get_if<double>(&data)) {
+        if (!std::isfinite(*n)) return "null";
+        char b[40];
+        std::snprintf(b, sizeof b, "%.15g", *n);
+        return b;
+    }
+    if (is_bool()) return as_string();
+    if (is_string() || is_vec()) { quote(as_string()); return o; }
+    if (auto* a = std::get_if<Array>(&data)) {
+        o = "[";
+        for (size_t i = 0; i < a->size(); ++i) o += (i ? "," : "") + (*a)[i].dump();
+        return o + "]";
+    }
+    o = "{";
+    for (const auto& [k, v] : as_object()) {
+        if (o.size() > 1) o += ',';
+        quote(k);
+        o += ':' + v.dump();
+    }
+    return o + "}";
+}
+
+Json Json::typed() const {
+    const auto* s = std::get_if<std::string>(&data);
+    if (!s || s->empty() || s->find_first_not_of("0123456789+-.eE \t,") != std::string::npos) return *this;
+    const auto f = parse_floats(*s);
+    if (f.size() == 2) return glm::vec2(f[0], f[1]);
+    if (f.size() == 3) return glm::vec3(f[0], f[1], f[2]);
+    if (f.size() == 4) return glm::vec4(f[0], f[1], f[2], f[3]);
+    return *this;
 }
 
 const Json::Array& Json::as_array() const {
@@ -294,6 +349,7 @@ std::vector<float> parse_floats(std::string_view s) {
 }
 
 glm::vec2 Json::as_vec2(glm::vec2 def) const {
+    if (auto* v = std::get_if<Vec>(&data)) return glm::vec2(v->v);
     if (is_string()) {
         auto f = parse_floats(as_string());
         if (f.size() >= 2) return glm::vec2(f[0], f[1]);
@@ -308,6 +364,7 @@ glm::vec2 Json::as_vec2(glm::vec2 def) const {
 }
 
 glm::vec3 Json::as_vec3(glm::vec3 def) const {
+    if (auto* v = std::get_if<Vec>(&data)) return glm::vec3(v->v);
     if (is_string()) {
         auto f = parse_floats(as_string());
         if (f.size() >= 3) return glm::vec3(f[0], f[1], f[2]);
@@ -322,6 +379,7 @@ glm::vec3 Json::as_vec3(glm::vec3 def) const {
 }
 
 glm::vec4 Json::as_vec4(glm::vec4 def) const {
+    if (auto* v = std::get_if<Vec>(&data)) return glm::vec4(v->v.x, v->v.y, v->v.z, v->n == 3 ? 1.0f : v->v.w);
     if (is_string()) {
         auto f = parse_floats(as_string());
         if (f.size() >= 4) return glm::vec4(f[0], f[1], f[2], f[3]);

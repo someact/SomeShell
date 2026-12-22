@@ -11,7 +11,14 @@ namespace sw {
 
 // One animation playing on a puppet (an image object's "animationlayers")
 struct PuppetLayer {
+    int uid = 0; // scripts hold on to it by this
+    std::string name;
     int animation = 0;
+    double time = 0.0; // of the animation, in seconds: its rate is already in it
+    bool playing = true;
+    bool once = false; // played once by a script, then removed
+    float blend_in = 0.0f, blend_out = 0.0f; // seconds
+    int ended = 0;     // how often it reached its end
     float blend = 1.0f;
     float rate = 1.0f;
     bool additive = false;
@@ -40,8 +47,31 @@ public:
     bool load(const std::vector<uint8_t>& data, const std::string& name);
 
     int bone_count() const { return static_cast<int>(bones_.size()); }
-    // The bones' matrices at this time (rest pose to posed), for g_Bones
-    const std::vector<glm::mat4x3>& pose(const std::vector<PuppetLayer>& layers, double time);
+    int bone_index(const std::string& name) const; // -1: none
+    int bone_parent(int bone) const { return bones_[static_cast<size_t>(bone)].parent; }
+
+    struct AnimationInfo {
+        int id = 0;
+        float fps = 30.0f;
+        int frames = 0;
+        bool single = false;
+        double length() const { return frames / static_cast<double>(fps); }
+    };
+    bool animation(int id, AnimationInfo& out) const;
+    int animation_id(const std::string& name) const; // 0: none
+
+    // Moves its animations on and puts every bone where they say. Between
+    // this and pose() scripts may move bones by hand
+    void advance(std::vector<PuppetLayer>& layers, double dt);
+    // The bones' matrices (rest pose to posed), for g_Bones
+    const std::vector<glm::mat4x3>& pose();
+    // A bone in its parent, or in the picture
+    glm::mat4 local(int bone);
+    glm::mat4 world(int bone);
+    void set_local(int bone, const glm::mat4& m);
+    void set_world(int bone, const glm::mat4& m);
+    glm::vec3 local_angles(int bone); // radians
+    void set_local_angles(int bone, const glm::vec3& a);
     // `uv_max`: the part of the texture the picture fills
     void draw(const glm::vec2& uv_max);
 
@@ -52,12 +82,14 @@ private:
         glm::vec3 scale{1.0f};
     };
     struct Bone {
+        std::string name;
         int parent = -1;
         Trs rest;
         glm::mat4 inverse_rest{1.0f};
     };
     struct Animation {
         int id = 0;
+        std::string name;
         std::string mode;
         float fps = 30.0f;
         int frames = 0;
@@ -75,6 +107,9 @@ private:
     };
 
     static glm::mat4 matrix(const Trs& t);
+    static Trs parts(const glm::mat4& m);
+    const Animation* find(int id) const;
+    void rest_if_new();
     static Trs sample(const Animation& a, size_t bone, double frame);
     void upload();
 
@@ -84,6 +119,7 @@ private:
     std::vector<Animation> animations_;
     std::vector<glm::mat4x3> matrices_;
     std::vector<glm::mat4> world_;
+    std::vector<Trs> now_; // each bone in its parent, this frame
 
     GLuint vao_ = 0, vbo_ = 0, uv_vbo_ = 0, ibo_ = 0;
     GLsizei index_count_ = 0;

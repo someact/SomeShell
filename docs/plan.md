@@ -234,7 +234,7 @@ Wallpaper Engine has four kinds: scene, video, web, application. Measured with i
 - Works: video; 2D scenes made of images, effects, text, common particles. In the samples: beach, deep_space, dino_run, eagleflag, razer_bedroom, the Arona workshop scene
 - 3D models (`"model"` objects, `.mdl`) are not drawn: arsenal, audiophile, fantasticcar, techno do not load; demon_core, dna_fragment, neon_sunset, ricepod, retro miss their main part. Versions in the samples: MDLV0004, 0014, 0023. Lights are not drawn either
 - Puppet warp (characters with bones, also `.mdl`): see C
-- SceneScript: only `update()` of single properties, on an ES5 engine (Duktape); no layers, input, media, audio or events
+- SceneScript: see D
 - Audio response (`supportsaudioprocessing`), sound layers: none. shimmering_particles is drawn too bright
 - Web: `someweb`, see A
 - Application: Windows programs, removed from the Workshop for malware (Wallpaper Engine 2.8.42)
@@ -242,7 +242,7 @@ Wallpaper Engine has four kinds: scene, video, web, application. Measured with i
   - [x] Workshop web items from the user: `3830732662` (YoRHa Terminal: menus, clicks, track with cover, about 60 settings; its media buttons and hardware numbers need the author's own Windows helper on 127.0.0.1, which we do not reach) and `3857284813` (SilverPalace, a 4K60 VP9 video in a page: three CPU cores, 12 % with GPU decoding: `QTWEBENGINE_FORCE_USE_GBM=1` on NVIDIA plus Chromium's VA-API features; `--hwdec none` or a crash turns it off)
   - [ ] Judge the visualizer with real music by eye (user); on paper a quiet track peaks at 0.2–0.4
   - [ ] On the tablet: speed, memory
-- Workshop scenes from the user (2026-12-22), rendered next to their previews: `3844648488` (Marin, snow) good. `3857984667` (Frieren) good since C. `3854448174` (Drunken Goddess) has its background but no character (scripts, D). `3857329793` (Femme Soul) good, scripts aside
+- Workshop scenes from the user (2026-12-22), rendered next to their previews: `3844648488` (Marin, snow) good. `3857984667` (Frieren) good since C. `3854448174` (Drunken Goddess) good since D. `3857329793` (Femme Soul) good
 - [x] C Puppet warp: `wall/src/puppet.cpp` (the file format is at the top of `puppet.hpp`): mesh, bones, animation layers (blend, additive, rate, user properties), skinning in the wallpaper's own shaders, effects under the mesh. Tested on the desktop with Frieren (9 puppets, MDLV0023) and Femme Soul (MDLV0026), headless and through the shell: about 5 % CPU at 60 fps (9 % right after loading), 0 % paused; 750 broken files under ASan without a crash; the other scenes unchanged
   - Not covered, no sample here: objects attached to a bone (`attachment`), the bones' own physics, blend in/out, puppets with more than one mesh. A puppet that is not understood is left out, with a line in the log. `mirror` and `single` animations were only tested by changing a `loop` file
   - [ ] On the tablet: speed
@@ -254,9 +254,13 @@ Wallpaper Engine has four kinds: scene, video, web, application. Measured with i
   - Text: 300 dpi (it was half the size), fonts packed in the wallpaper, left/right/top/bottom from the origin, width and row limits, smooth when small, `${}` strings in scripts (`script.cpp`)
   - A scene's still picture is made again after an engine update (`Wallpaper.qml`)
   - Checked on the desktop: both backgrounds and every setting of Femme Soul in the shell, the other workshop scenes, the stock scenes against the engine before puppets (dino_run and neon_sunset had broken with C and are better than before now); 5 % CPU, Marin 9 %
-  - Not covered: effects on text, one layer's picture used in another (`_rt_imageLayerComposite…`), blend modes on compose layers, effects that follow the cursor. Clocks and icons driven by layer scripts stand still until D: the note in Femme Soul shows without music, Marin's and Frieren's clocks say 00:00
-- [ ] D SceneScript · E audio response · F particle and effect gaps
-- [ ] B 3D models and lights (later). Another test: `3589454154` (Saturn: 24 models, the largest 163 MB, 2 lights, a moving camera, 92 scripts): only its sun, clock and icons show for now
+  - Not covered: effects on text, one layer's picture used in another (`_rt_imageLayerComposite…`), blend modes on compose layers, effects that follow the cursor.
+- [x] D SceneScript (2026-12-22): `script.cpp` (QuickJS-ng in place of Duktape), `script_api.hpp` (`thisLayer`, `thisScene`, `engine`, `input`, `localStorage`, effects, materials, particles, animation layers, bones, layers made and removed by scripts), `cover.cpp` (the track's cover), the shell sends clicks and the track to scenes that listen
+  - Checked: an API test scene (89 checks), 19 hostile scripts (endless loops, memory, tampering) under ASan, the workshop scenes, the stock scenes against the engine before; through the shell with real clicks and a test player: Frieren (clock, song and cover, a click on the ruby), Femme Soul (clock, song), Drunken Goddess (poses, backgrounds, a click); Femme Soul's date on hover and click only headless. 5 to 9 % CPU at 60 fps, 0 % paused
+  - Not covered: `registerAudioBuffers` gives silence until E; sounds never play; `openUserShortcut` does nothing. Marin's weekday sign is a text with an effect (F). Femme Soul's own clock sits partly under the tray
+  - [ ] On the tablet: build with `quickjs-ng`, speed
+- [ ] E audio response · F particle and effect gaps (effects on text, one layer's picture in another)
+- [ ] B 3D models and lights (later). Another test: `3589454154` (Saturn: 24 models, the largest 163 MB, 2 lights, a moving camera, 92 scripts): only its clock and icons show for now (the scripts run since D)
 - [x] Decided (user, 2026-12-22): wallpapers may react to what plays, on by default; application wallpapers stay unsupported
 
 ## Installer (step 7, 2026-12-22)

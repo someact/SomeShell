@@ -52,7 +52,8 @@ void print_usage(const char* argv0) {
               << "  --stdin-ipc          Read JSON-line control commands from stdin\n"
               << "  --headless-shot <p>  Render offscreen and save a PPM screenshot, then exit\n"
               << "  --size <WxH>         Size for --headless-shot or --windowed (default: 1280x720)\n"
-              << "  --frames <n>         Number of frames to simulate before --headless-shot (default: 30)\n";
+              << "  --frames <n>         Number of frames to simulate before --headless-shot (default: 30)\n"
+              << "  --at <n> <json>      At frame n of a shot: a cursor, button, media or set_prop command (x, y in pixels)\n";
 }
 
 fs::path find_default_assets(const char* argv0) {
@@ -124,6 +125,7 @@ int main(int argc, char** argv) {
     std::string headless_shot;
     int win_w = 1280, win_h = 720;
     int shot_frames = 30;
+    std::vector<std::pair<int, sw::Json>> shot_events; // what happens at which frame of a shot
     std::vector<std::pair<std::string, sw::Json>> prop_overrides;
     float render_scale = 1.0f;
     std::string fit = "fill";
@@ -164,6 +166,9 @@ int main(int argc, char** argv) {
             headless_shot = argv[++i];
         } else if (a == "--frames" && i + 1 < argc) {
             shot_frames = std::max(1, std::atoi(argv[++i]));
+        } else if (a == "--at" && i + 2 < argc) {
+            const int frame = std::atoi(argv[++i]);
+            shot_events.emplace_back(frame, sw::Json::parse(argv[++i]));
         } else if (a == "--prop" && i + 1 < argc) {
             std::string kv = argv[++i];
             size_t eq = kv.find('=');
@@ -205,6 +210,13 @@ int main(int argc, char** argv) {
 
     sw::Scene scene;
     scene.set_assets_dir(assets_dir);
+    // What scripts keep between runs. A picture keeps nothing
+    if (headless_shot.empty()) {
+        const char* state = std::getenv("XDG_STATE_HOME");
+        const char* home = std::getenv("HOME");
+        if (state && *state) scene.set_storage_dir(fs::path(state) / "someshell/scenes");
+        else if (home) scene.set_storage_dir(fs::path(home) / ".local/state/someshell/scenes");
+    }
     scene.set_texture_divisor(texres);
 
     if (!wallpaper_path.empty()) {
@@ -234,7 +246,16 @@ int main(int argc, char** argv) {
         for (int f = 0; f < shot_frames; ++f) {
             // Sweep cursor slightly so parallax and mouse-trail particles visibly activate
             float t = static_cast<float>(f) / std::max(1, shot_frames - 1);
-            scene.set_cursor(0.35f + 0.30f * t, 0.45f + 0.10f * std::sin(t * 6.283f));
+            if (shot_events.empty()) scene.set_cursor(0.35f + 0.30f * t, 0.45f + 0.10f * std::sin(t * 6.283f));
+            for (const auto& [at, e] : shot_events) {
+                if (at != f) continue;
+                const std::string cmd = e["cmd"].as_string();
+                if (cmd == "media") scene.set_media(e);
+                if (cmd == "set_prop") scene.set_user_property(e["key"].as_string(), e["value"]);
+                if (cmd == "cursor" || cmd == "button") scene.set_cursor(e["x"].as_float() / static_cast<float>(win_w), e["y"].as_float() / static_cast<float>(win_h));
+                if (cmd == "button") scene.press(e["down"].as_bool());
+            }
+            scene.set_screen_size(win_w, win_h);
             scene.update(1.0f / 30.0f);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             scene.render(win_w, win_h);
@@ -278,6 +299,11 @@ int main(int argc, char** argv) {
         std::cout << "{\"event\":\"" << event << "\",\"type\":" << json_str(scene.type())
                   << ",\"decoder\":" << json_str(scene.video_decoders())
                   << ",\"cursor\":" << (scene.uses_cursor() ? "true" : "false")
+                  << ",\"wants\":" << [&] {
+                         std::string o;
+                         for (const auto& w : scene.wants()) o += (o.empty() ? "\"" : ",\"") + w + "\"";
+                         return "[" + o + "]";
+                     }()
                   << ",\"fps\":" << target_fps << ",\"scale\":" << app.render_scale()
                   << ",\"fit\":" << json_str(fit) << ",\"speed\":" << speed
                   << ",\"texres\":" << scene.texture_divisor()
@@ -340,6 +366,16 @@ int main(int argc, char** argv) {
             std::string k = msg["key"].as_string();
             if (!k.empty()) scene.set_user_property(k, msg["value"]);
             mark_dirty();
+        } else if (cmd == "media") {
+            // {state, title, artist, album, kind, cover, position, duration}
+            scene.set_media(msg);
+        } else if (cmd == "button") {
+            // The left button on the desktop: {monitor, x, y, down}
+            for (auto& s : app.surfaces()) {
+                if (s->name != msg["monitor"].as_string() || s->paused || s->logical_w <= 0 || s->logical_h <= 0) continue;
+                scene.set_cursor(msg["x"].as_float() / static_cast<float>(s->logical_w), msg["y"].as_float() / static_cast<float>(s->logical_h));
+                scene.press(msg["down"].as_bool());
+            }
         } else if (cmd == "fit") {
             fit = msg["value"].as_string();
             scene.set_fit(sw::Scene::parse_fit(fit));
@@ -463,6 +499,7 @@ int main(int argc, char** argv) {
             if (!s->configured || s->closed || s->paused || s->egl_surface == EGL_NO_SURFACE) continue;
             if (!app.make_current(*s)) continue;
             if (!updated) {
+                scene.set_screen_size(s->width, s->height);
                 changed = scene.update(dt);
                 updated = true;
             }

@@ -14,7 +14,14 @@ struct Json {
     using Array = std::vector<Json>;
     using Object = std::map<std::string, Json>;
 
-    std::variant<std::nullptr_t, bool, double, std::string, Array, Object> data{nullptr};
+    // A position, size or color of 2 to 4 numbers. Files write them as text
+    // ("1 0.5 0"); scripts give and get them as this
+    struct Vec {
+        glm::vec4 v{0.0f};
+        int n = 3;
+    };
+
+    std::variant<std::nullptr_t, bool, double, std::string, Array, Object, Vec> data{nullptr};
 
     Json() = default;
     Json(std::nullptr_t) : data(nullptr) {}
@@ -25,6 +32,9 @@ struct Json {
     Json(const char* s) : data(std::string(s)) {}
     Json(Array a) : data(std::move(a)) {}
     Json(Object o) : data(std::move(o)) {}
+    Json(const glm::vec2& v) : data(Vec{glm::vec4(v, 0.0f, 0.0f), 2}) {}
+    Json(const glm::vec3& v) : data(Vec{glm::vec4(v, 0.0f), 3}) {}
+    Json(const glm::vec4& v) : data(Vec{v, 4}) {}
 
     bool is_null() const { return std::holds_alternative<std::nullptr_t>(data); }
     bool is_bool() const { return std::holds_alternative<bool>(data); }
@@ -32,6 +42,7 @@ struct Json {
     bool is_string() const { return std::holds_alternative<std::string>(data); }
     bool is_array() const { return std::holds_alternative<Array>(data); }
     bool is_object() const { return std::holds_alternative<Object>(data); }
+    bool is_vec() const { return std::holds_alternative<Vec>(data); }
 
     bool as_bool(bool def = false) const;
     double as_double(double def = 0.0) const;
@@ -50,6 +61,9 @@ struct Json {
     glm::vec4 as_vec4(glm::vec4 def = glm::vec4(0.0f)) const;
 
     static Json parse(std::string_view src, std::string* err = nullptr);
+    std::string dump() const;
+    // Text of 2 to 4 numbers as a Vec; anything else as it is
+    Json typed() const;
     static const Json& null_value();
 };
 

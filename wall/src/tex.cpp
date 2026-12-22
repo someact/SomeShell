@@ -206,6 +206,19 @@ void TextureCache::clear() {
     black_.reset();
 }
 
+void TextureCache::sweep(const std::set<const Texture*>& used, int idle) {
+    for (auto it = cache_.begin(); it != cache_.end();) {
+        if (used.count(it->second.get())) {
+            unused_.erase(it->first);
+        } else if (++unused_[it->first] >= idle) {
+            unused_.erase(it->first);
+            it = cache_.erase(it);
+            continue;
+        }
+        ++it;
+    }
+}
+
 Texture* TextureCache::load(const std::string& name) {
     if (name.empty()) return white();
     if (auto it = cache_.find(name); it != cache_.end()) return it->second.get();

@@ -23,15 +23,16 @@ while [ $# -gt 0 ]; do
 done
 
 missing=()
-for m in wayland-client wayland-egl egl gl liblz4 libavformat libavcodec libavutil libswscale freetype2 fontconfig duktape; do
+for m in wayland-client wayland-egl egl gl liblz4 libavformat libavcodec libavutil libswscale freetype2 fontconfig; do
     pkg-config --exists "$m" 2>/dev/null || missing+=("$m")
 done
 [ -f /usr/include/glm/glm.hpp ] || missing+=(glm)
+[ -f /usr/include/quickjs.h ] || missing+=(quickjs-ng)
 command -v cmake >/dev/null || missing+=(cmake)
 command -v ninja >/dev/null || missing+=(ninja)
 if [ ${#missing[@]} -gt 0 ]; then
     echo "missing libraries: ${missing[*]}" >&2
-    echo "Arch: pacman -S --needed cmake ninja wayland wayland-protocols mesa lz4 ffmpeg freetype2 fontconfig duktape glm" >&2
+    echo "Arch: pacman -S --needed cmake ninja wayland wayland-protocols mesa lz4 ffmpeg freetype2 fontconfig quickjs-ng glm" >&2
     exit 1
 fi
 

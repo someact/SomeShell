@@ -112,7 +112,7 @@ bool ParticleSystem::load(const Vfs& vfs,
         Emitter em;
         em.name = ej["name"].as_string("sphererandom");
         em.control_point = ej["controlpoint"].as_int(0);
-        em.rate = ej["rate"].as_float(5.0f) * overrides_.rate_mul;
+        em.rate = ej["rate"].as_float(5.0f);
         em.instantaneous = static_cast<int>(ej["instantaneous"].as_int(0) * overrides_.count_mul);
         em.distance_min = ej["distancemin"].as_float(0.0f);
         em.distance_max = ej["distancemax"].as_float(0.0f);
@@ -211,6 +211,34 @@ void ParticleSystem::set_user_props(const std::map<std::string, Json>& user_prop
             constant_uniforms_[mat_key] = it->second;
         }
     }
+}
+
+void ParticleSystem::set_control_point(int i, const glm::vec3& pos) {
+    if (i < 0 || i > 7) return;
+    while (static_cast<int>(control_points_.size()) <= i) {
+        control_points_.push_back(ControlPoint{});
+        control_points_.back().id = static_cast<int>(control_points_.size()) - 1;
+    }
+    control_points_[static_cast<size_t>(i)].offset = control_points_[static_cast<size_t>(i)].pos = pos;
+}
+
+glm::vec3 ParticleSystem::control_point(int i) const {
+    return i >= 0 && i < static_cast<int>(control_points_.size()) ? control_points_[static_cast<size_t>(i)].pos : glm::vec3(0.0f);
+}
+
+void ParticleSystem::stop() {
+    emitting_ = false;
+    for (auto& p : particles_) p.alive = false;
+    for (auto& em : emitters_) em.spawned_instant = false;
+}
+
+bool ParticleSystem::is_playing() const {
+    if (emitting_ && std::any_of(emitters_.begin(), emitters_.end(), [](const auto& e) { return e.rate > 0.0f || !e.spawned_instant; })) return true;
+    return std::any_of(particles_.begin(), particles_.end(), [](const auto& p) { return p.alive; });
+}
+
+void ParticleSystem::emit(int count) {
+    for (int i = 0; i < std::min(count, max_count_) && !emitters_.empty(); ++i) spawn_particle(emitters_[static_cast<size_t>(i) % emitters_.size()]);
 }
 
 void ParticleSystem::init_particle(Particle& p, const Emitter& em) {
@@ -335,12 +363,13 @@ void ParticleSystem::update(float dt, const glm::vec3& cursor_local) {
 
     // Emit new particles
     for (auto& em : emitters_) {
+        if (!emitting_) break;
         if (em.instantaneous > 0 && !em.spawned_instant) {
             em.spawned_instant = true;
             for (int i = 0; i < em.instantaneous; ++i) spawn_particle(em);
         }
         if (em.rate > 0.0f) {
-            em.accum += em.rate * sim_dt;
+            em.accum += em.rate * std::max(0.0f, overrides_.rate_mul) * sim_dt;
             int n = static_cast<int>(em.accum);
             em.accum -= static_cast<float>(n);
             n = std::min(n, max_count_);

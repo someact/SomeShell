@@ -211,9 +211,9 @@ Scope {
         function onTexresChanged() { eng.applySettings(); }
     }
 
-    // ── Web pages: music, what plays, clicks ────────────────────────────
+    // ── Web pages and scenes with scripts: music, what plays, clicks ────
 
-    readonly property var wants: web && ready ? info.wants ?? [] : []
+    readonly property var wants: ready ? info.wants ?? [] : []
     readonly property bool wantsAudio: wants.indexOf("audio") >= 0
     readonly property bool wantsMedia: wants.indexOf("media") >= 0
     // The page may hear the levels: it asked, the setting is on, and
@@ -264,7 +264,7 @@ Scope {
     }
     // The left button on the empty desktop (WallpaperWindow is above the page)
     function button(monitor, x, y, down) {
-        if (web && ready)
+        if (ready && (web || wants.indexOf("button") >= 0))
             send({ cmd: "button", monitor: monitor, x: x, y: y, down: down });
     }
 

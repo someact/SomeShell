@@ -17,7 +17,9 @@ pkg_check_modules(AVUTIL REQUIRED libavutil)
 pkg_check_modules(SWSCALE REQUIRED libswscale)
 pkg_check_modules(FREETYPE REQUIRED freetype2)
 pkg_check_modules(FONTCONFIG REQUIRED fontconfig)
-pkg_check_modules(DUKTAPE REQUIRED duktape)
+# quickjs-ng: a pkg-config file only comes with some builds of it
+find_path(QUICKJS_INCLUDE_DIR quickjs.h REQUIRED)
+find_library(QUICKJS_LIBRARY NAMES qjs quickjs-ng REQUIRED)
 
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 
@@ -55,6 +57,7 @@ add_executable(somewall
     src/shader.cpp
     src/shaderfix.cpp
     src/script.cpp
+    src/cover.cpp
     src/text.cpp
     src/particles.cpp
     src/puppet.cpp
@@ -77,7 +80,7 @@ target_include_directories(somewall PRIVATE
     ${SWSCALE_INCLUDE_DIRS}
     ${FREETYPE_INCLUDE_DIRS}
     ${FONTCONFIG_INCLUDE_DIRS}
-    ${DUKTAPE_INCLUDE_DIRS}
+    ${QUICKJS_INCLUDE_DIR}
 )
 
 target_compile_definitions(somewall PRIVATE GL_GLEXT_PROTOTYPES)
@@ -99,7 +102,7 @@ target_link_libraries(somewall PRIVATE
     ${SWSCALE_LIBRARIES}
     ${FREETYPE_LIBRARIES}
     ${FONTCONFIG_LIBRARIES}
-    ${DUKTAPE_LIBRARIES}
+    ${QUICKJS_LIBRARY}
     pthread
     dl
     m

@@ -123,24 +123,14 @@ bool Puppet::load(const std::vector<uint8_t>& data, const std::string& name) {
         std::vector<glm::mat4> rest(nb);
         for (uint32_t i = 0; i < nb; ++i) {
             Bone b;
-            r.str();
+            b.name = r.str();
             r.u32();
             b.parent = r.get<int32_t>();
             if (b.parent >= static_cast<int>(i) || b.parent < -1) throw std::runtime_error("a bone before its parent");
             if (r.u32() != 64) throw std::runtime_error("bones of another size");
             const glm::mat4 m = r.get<glm::mat4>();
             r.str();
-            b.rest.pos = glm::vec3(m[3]);
-            glm::mat3 rot(m);
-            for (int c = 0; c < 3; ++c) {
-                b.rest.scale[c] = glm::length(rot[c]);
-                if (b.rest.scale[c] > 1e-6f) rot[c] /= b.rest.scale[c];
-            }
-            if (glm::determinant(rot) < 0.0f) { // mirrored
-                b.rest.scale.x = -b.rest.scale.x;
-                rot[0] = -rot[0];
-            }
-            b.rest.rot = glm::quat_cast(rot);
+            b.rest = parts(m);
             rest[i] = b.parent >= 0 ? rest[static_cast<size_t>(b.parent)] * m : m;
             b.inverse_rest = glm::inverse(rest[i]);
             bones_.push_back(b);
@@ -172,7 +162,7 @@ bool Puppet::load(const std::vector<uint8_t>& data, const std::string& name) {
                         a.id = static_cast<int>(r.u32());
                         if (r.u32() != 0 || a.id <= 0) continue;
                         if (data[r.o] < 0x20) continue;
-                        r.str();
+                        a.name = r.str();
                         a.mode = r.str();
                         if (a.mode != "loop" && a.mode != "mirror" && a.mode != "single") continue;
                         a.fps = r.get<float>();
@@ -240,34 +230,154 @@ Puppet::Trs Puppet::sample(const Animation& a, size_t bone, double frame) {
     return {glm::mix(k[i].pos, k[j].pos, t), glm::slerp(k[i].rot, k[j].rot, t), glm::mix(k[i].scale, k[j].scale, t)};
 }
 
-const std::vector<glm::mat4x3>& Puppet::pose(const std::vector<PuppetLayer>& layers, double time) {
-    matrices_.resize(bones_.size());
-    world_.resize(bones_.size());
+Puppet::Trs Puppet::parts(const glm::mat4& m) {
+    Trs t;
+    t.pos = glm::vec3(m[3]);
+    glm::mat3 rot(m);
+    for (int c = 0; c < 3; ++c) {
+        t.scale[c] = glm::length(rot[c]);
+        if (t.scale[c] > 1e-6f) rot[c] /= t.scale[c];
+    }
+    if (glm::determinant(rot) < 0.0f) { // mirrored
+        t.scale.x = -t.scale.x;
+        rot[0] = -rot[0];
+    }
+    t.rot = glm::quat_cast(rot);
+    return t;
+}
+
+const Puppet::Animation* Puppet::find(int id) const {
+    for (const auto& a : animations_)
+        if (a.id == id) return &a;
+    return nullptr;
+}
+
+bool Puppet::animation(int id, AnimationInfo& out) const {
+    const Animation* a = find(id);
+    if (a) out = {a->id, a->fps, a->frames, a->mode == "single"};
+    return a != nullptr;
+}
+
+int Puppet::animation_id(const std::string& name) const {
+    for (const auto& a : animations_)
+        if (a.name == name) return a.id;
+    return 0;
+}
+
+int Puppet::bone_index(const std::string& name) const {
+    for (size_t i = 0; i < bones_.size(); ++i)
+        if (!name.empty() && bones_[i].name == name) return static_cast<int>(i);
+    return -1;
+}
+
+void Puppet::advance(std::vector<PuppetLayer>& layers, double dt) {
+    struct Playing {
+        const Animation* a;
+        const PuppetLayer* l;
+        float blend;
+    };
+    std::vector<Playing> on;
+    for (size_t li = 0; li < layers.size();) {
+        auto& l = layers[li];
+        const Animation* a = find(l.animation);
+        const double length = a ? a->frames / static_cast<double>(a->fps) : 0.0;
+        if (l.playing && a && length > 0.0) {
+            const double before = l.time;
+            l.time += dt * l.rate;
+            if (std::floor(l.time / length) > std::floor(before / length)) {
+                ++l.ended;
+                if (l.once) {
+                    layers.erase(layers.begin() + static_cast<std::ptrdiff_t>(li));
+                    continue;
+                }
+                if (a->mode == "single") {
+                    l.time = length;
+                    l.playing = false;
+                }
+            }
+        }
+        ++li;
+    }
+    for (const auto& l : layers) {
+        const Animation* a = find(l.animation);
+        if (!a || !l.visible) continue;
+        float blend = l.blend;
+        if (l.blend_in > 0.0f) blend *= std::clamp(static_cast<float>(l.time) / l.blend_in, 0.0f, 1.0f);
+        if (l.blend_out > 0.0f) blend *= std::clamp(static_cast<float>(a->frames / static_cast<double>(a->fps) - l.time) / l.blend_out, 0.0f, 1.0f);
+        if (blend != 0.0f) on.push_back({a, &l, blend});
+    }
+    now_.resize(bones_.size());
     for (size_t i = 0; i < bones_.size(); ++i) {
         const Trs& rest = bones_[i].rest;
         Trs now = rest;
-        for (const auto& l : layers) {
-            if (!l.visible || l.blend == 0.0f) continue;
-            auto a = std::find_if(animations_.begin(), animations_.end(), [&](const Animation& x) { return x.id == l.animation; });
-            if (a == animations_.end() || a->keys[i].empty()) continue;
-            const Trs s = sample(*a, i, time * l.rate * a->fps);
-            if (l.additive) {
+        for (const auto& [a, l, blend] : on) {
+            if (a->keys[i].empty()) continue;
+            const Trs s = sample(*a, i, l->time * a->fps);
+            if (l->additive) {
                 // What the animation moves away from the rest pose, on top
-                now.pos += (s.pos - rest.pos) * l.blend;
-                now.rot = now.rot * glm::slerp(glm::quat(1, 0, 0, 0), glm::inverse(rest.rot) * s.rot, l.blend);
+                now.pos += (s.pos - rest.pos) * blend;
+                now.rot = now.rot * glm::slerp(glm::quat(1, 0, 0, 0), glm::inverse(rest.rot) * s.rot, blend);
                 for (int c = 0; c < 3; ++c)
-                    if (std::abs(rest.scale[c]) > 1e-6f) now.scale[c] *= 1.0f + (s.scale[c] / rest.scale[c] - 1.0f) * l.blend;
+                    if (std::abs(rest.scale[c]) > 1e-6f) now.scale[c] *= 1.0f + (s.scale[c] / rest.scale[c] - 1.0f) * blend;
             } else {
-                now.pos = glm::mix(now.pos, s.pos, l.blend);
-                now.rot = glm::slerp(now.rot, s.rot, l.blend);
-                now.scale = glm::mix(now.scale, s.scale, l.blend);
+                now.pos = glm::mix(now.pos, s.pos, blend);
+                now.rot = glm::slerp(now.rot, s.rot, blend);
+                now.scale = glm::mix(now.scale, s.scale, blend);
             }
         }
-        const glm::mat4 local = matrix(now);
+        now_[i] = now;
+    }
+}
+
+void Puppet::rest_if_new() {
+    if (now_.size() == bones_.size()) return;
+    now_.clear();
+    for (const auto& b : bones_) now_.push_back(b.rest);
+}
+
+const std::vector<glm::mat4x3>& Puppet::pose() {
+    rest_if_new();
+    matrices_.resize(bones_.size());
+    world_.resize(bones_.size());
+    for (size_t i = 0; i < bones_.size(); ++i) {
+        const glm::mat4 local = matrix(now_[i]);
         world_[i] = bones_[i].parent >= 0 ? world_[static_cast<size_t>(bones_[i].parent)] * local : local;
         matrices_[i] = glm::mat4x3(world_[i] * bones_[i].inverse_rest);
     }
     return matrices_;
+}
+
+glm::mat4 Puppet::local(int bone) {
+    rest_if_new();
+    return matrix(now_[static_cast<size_t>(bone)]);
+}
+
+glm::mat4 Puppet::world(int bone) {
+    glm::mat4 m = local(bone);
+    for (int p = bone_parent(bone); p >= 0; p = bone_parent(p)) m = local(p) * m;
+    return m;
+}
+
+void Puppet::set_local(int bone, const glm::mat4& m) {
+    rest_if_new();
+    now_[static_cast<size_t>(bone)] = parts(m);
+}
+
+void Puppet::set_world(int bone, const glm::mat4& m) {
+    const int p = bone_parent(bone);
+    set_local(bone, p >= 0 ? glm::inverse(world(p)) * m : m);
+}
+
+glm::vec3 Puppet::local_angles(int bone) {
+    rest_if_new();
+    // The angles from_angles() makes this turn of: around x, then y, then z
+    const glm::mat3 r = glm::mat3_cast(now_[static_cast<size_t>(bone)].rot);
+    return {std::atan2(r[1][2], r[2][2]), std::asin(std::clamp(-r[0][2], -1.0f, 1.0f)), std::atan2(r[0][1], r[0][0])};
+}
+
+void Puppet::set_local_angles(int bone, const glm::vec3& a) {
+    rest_if_new();
+    now_[static_cast<size_t>(bone)].rot = from_angles(a);
 }
 
 void Puppet::upload() {

@@ -42,6 +42,17 @@ struct ParticleSystem {
                 float time_sec,
                 float alpha_scale);
 
+    // What scripts change while it runs
+    ParticleInstanceOverride& instance() { return overrides_; }
+    void set_control_point(int i, const glm::vec3& pos);
+    glm::vec3 control_point(int i) const;
+    void play() { emitting_ = true; }
+    void pause() { emitting_ = false; } // those there live on
+    void stop();
+    bool is_playing() const;
+    void emit(int count);
+
+    const Texture* texture() const { return texture0_; }
     // A control point follows the mouse
     bool uses_mouse() const;
 
@@ -136,6 +147,7 @@ private:
     GLuint ebo_ = 0;
     size_t max_quads_alloc_ = 0;
     bool warmed_up_ = false;
+    bool emitting_ = true;
 };
 
 } // namespace sw

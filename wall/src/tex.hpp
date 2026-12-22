@@ -6,6 +6,7 @@
 #include <GL/gl.h>
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -89,8 +90,12 @@ public:
     void set_paused(bool paused);
     void set_speed(float speed);
     void clear();
+    // Gives back what none of `used` has shown for `idle` calls in a row:
+    // scripts make and remove layers with large pictures all the time
+    void sweep(const std::set<const Texture*>& used, int idle);
 
 private:
+    std::unordered_map<std::string, int> unused_;
     std::unique_ptr<Texture> load_tex_file(const FileSlice& slice, const std::string& debug_name);
     std::unique_ptr<Texture> load_regular_image(const FileSlice& slice);
     std::unique_ptr<Texture> make_solid(uint8_t r, uint8_t g, uint8_t b, uint8_t a);

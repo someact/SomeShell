@@ -120,7 +120,7 @@ wanted_packages() {
         xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
         # what the builds step needs
         rust cmake ninja pkgconf gcc wayland wayland-protocols mesa lz4
-        freetype2 fontconfig duktape glm libarchive qt6-webengine layer-shell-qt)
+        freetype2 fontconfig quickjs-ng glm libarchive qt6-webengine layer-shell-qt)
     pacman -Qq pulseaudio >/dev/null 2>&1 || MORE+=(pipewire-pulse)
     ((BLUETOOTH)) && MORE+=(bluez bluez-utils)
     ((DDC)) && MORE+=(ddcutil)

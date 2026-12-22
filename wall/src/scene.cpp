@@ -1,4 +1,5 @@
 #include "scene.hpp"
+#include "script.hpp"
 
 #include <GL/glext.h>
 #include <glm/gtc/matrix_transform.hpp>
@@ -121,7 +122,10 @@ void Scene::free_targets() {
     targets_.clear();
 }
 
+Scene::Scene() = default;
+
 Scene::~Scene() {
+    if (cover_cancel_) *cover_cancel_ = true;
     unload();
     if (quad_vbo_) glDeleteBuffers(1, &quad_vbo_);
     if (quad_vao_) glDeleteVertexArrays(1, &quad_vao_);
@@ -149,6 +153,8 @@ void Scene::set_assets_dir(const fs::path& assets_dir) {
 }
 
 void Scene::unload() {
+    scripts_.reset();
+    live_.clear();
     objects_.clear();
     free_targets();
     text_renderer_.clear();
@@ -157,6 +163,7 @@ void Scene::unload() {
     if (shader_cache_) shader_cache_->clear();
     if (tex_cache_) tex_cache_->clear();
     user_props_.clear();
+    user_types_.clear();
     mode_ = Mode::None;
     title_.clear();
     type_str_.clear();
@@ -177,7 +184,7 @@ PropBinding Scene::parse_binding(const Json& j) const {
             }
         }
         b.fallback = j["value"];
-    } else if (j.is_object() && j.has("value")) {
+    } else if (j.is_object() && (j.has("value") || j.has("script"))) {
         b.fallback = j["value"];
     } else {
         b.fallback = j;
@@ -195,54 +202,425 @@ Json Scene::resolve_binding(const PropBinding& b) const {
             return it->second;
         }
     }
+    // The default can follow another setting
+    if (b.fallback.is_object() && b.fallback.has("value")) return resolve_binding(parse_binding(b.fallback));
     return b.fallback;
+}
+
+void Scene::link(const Json& j, const Target& t) {
+    if (j.is_null()) return;
+    const PropBinding b = parse_binding(j);
+    if (const Json v = resolve_binding(b); !v.is_null()) set_value(t, v, true);
+    if (!b.user_key.empty()) live_.push_back({b, t});
+    if (j.is_object() && j["script"].is_string() && !j["script"].as_string().empty()) {
+        if (!scripts_) scripts_ = std::make_unique<ScriptEngine>(*this);
+        scripts_->add(t, j["script"].as_string(), j["scriptproperties"]);
+    }
+}
+
+PuppetLayer* Scene::puppet_layer(SceneObject& obj, int uid) const {
+    for (auto& l : obj.puppet_layers)
+        if (l.uid == uid) return &l;
+    return nullptr;
+}
+
+size_t Scene::sprite_frame(const SceneObject& obj) const {
+    const Texture* t = obj.textures.empty() ? nullptr : obj.textures[0];
+    if (!t || t->frames.empty()) return 0;
+    float all = 0.0f;
+    for (const auto& f : t->frames) all += std::max(0.01f, f.frametime);
+    float at = std::fmod(obj.sprite_time, all);
+    if (at < 0.0f) at += all;
+    for (size_t i = 0; i < t->frames.size(); ++i) {
+        at -= std::max(0.01f, t->frames[i].frametime);
+        if (at < 0.0f) return i;
+    }
+    return t->frames.size() - 1;
+}
+
+namespace {
+
+// Text settings that are kept for scripts but change nothing here
+bool kept_only(const std::string& p) {
+    for (const char* k : {"perspective", "opaquebackground", "backgroundcolor", "padding", "anchor", "fov", "zoom", "rootmotion"})
+        if (p == k) return true;
+    return false;
+}
+
+} // namespace
+
+Json Scene::get_value(const Target& t) const {
+    const std::string& p = t.prop;
+    if (t.kind == Target::Kind::Scene) {
+        if (p == "bloom") return bloom_enabled_;
+        if (p == "bloomstrength") return bloom_strength_;
+        if (p == "bloomthreshold") return bloom_threshold_;
+        if (p == "clearenabled") return clear_enabled_;
+        if (p == "clearcolor") return clear_color_;
+        if (p == "ambientcolor" || p == "skylightcolor") return glm::vec3(1.0f);
+        if (p == "fov") return cam_fov_;
+        if (p == "nearz") return cam_near_;
+        if (p == "farz") return cam_far_;
+        if (p == "zoom") return cam_zoom_;
+        if (p == "camerashake") return shake_enabled_;
+        if (p == "camerashakespeed") return shake_speed_;
+        if (p == "camerashakeamplitude") return shake_amp_;
+        if (p == "camerashakeroughness") return 1.0;
+        if (p == "cameraparallax") return parallax_enabled_;
+        if (p == "cameraparallaxamount") return parallax_amount_;
+        if (p == "cameraparallaxdelay") return parallax_delay_;
+        if (p == "cameraparallaxmouseinfluence") return parallax_mouse_inf_;
+        if (p == "camerafade") return false;
+        return {};
+    }
+    if (!t.obj) return {};
+    SceneObject& o = *t.obj;
+    switch (t.kind) {
+    case Target::Kind::Layer:
+        if (p == "origin") return o.origin;
+        if (p == "scale") return o.scale;
+        if (p == "angles") return glm::degrees(o.angles);
+        if (p == "visible") return o.visible;
+        if (p == "alpha") return o.alpha;
+        if (p == "color") return o.color;
+        if (p == "text") return o.text_value;
+        if (p == "brightness") return o.brightness;
+        if (p == "name") return o.name;
+        if (p == "id") return o.id;
+        if (p == "size") {
+            if (o.kind == SceneObject::Kind::Text && o.text_tex) return glm::vec2(o.text_tex_w, o.text_tex_h);
+            return o.size;
+        }
+        if (p == "parallaxDepth") return o.parallax_depth;
+        if (p == "alignment") return o.alignment;
+        if (p == "solid") return o.solid;
+        if (p == "font") return o.font;
+        if (p == "pointsize") return o.point_size;
+        if (p == "horizontalalign") return o.halign;
+        if (p == "verticalalign") return o.valign;
+        if (p == "limitwidth") return o.text_max_width > 0;
+        if (p == "maxwidth") return o.text_max_width;
+        if (p == "limitrows") return o.text_max_rows > 0;
+        if (p == "maxrows") return o.text_max_rows;
+        if (p == "volume") return o.volume;
+        if (auto it = o.extra.find(p); it != o.extra.end()) return it->second;
+        return {};
+    case Target::Kind::Effect:
+        if (t.a < 0 || t.a >= static_cast<int>(o.effects.size())) return {};
+        if (p == "visible") return o.effects[static_cast<size_t>(t.a)].visible;
+        if (p == "name") return o.effects[static_cast<size_t>(t.a)].name;
+        if (p == "materials") return static_cast<int>(o.effects[static_cast<size_t>(t.a)].passes.size());
+        return {};
+    case Target::Kind::Material: {
+        // Of an effect's pass, or (a < 0) the layer's own
+        const std::map<std::string, Json>* values = &o.material_constants;
+        const CompiledShader* sh = o.shader;
+        if (t.a >= 0) {
+            if (t.a >= static_cast<int>(o.effects.size()) || t.b < 0 || t.b >= static_cast<int>(o.effects[static_cast<size_t>(t.a)].passes.size())) return {};
+            const auto& pass = o.effects[static_cast<size_t>(t.a)].passes[static_cast<size_t>(t.b)];
+            values = &pass.constants;
+            sh = pass.shader;
+        }
+        const std::string low = to_lower_str(p);
+        for (const auto& [k, v] : *values)
+            if (!v.is_null() && to_lower_str(k) == low) return v;
+        if (!sh) return {};
+        if (auto it = sh->material_to_uniform.find(low); it != sh->material_to_uniform.end())
+            if (auto u = sh->uniforms.find(it->second); u != sh->uniforms.end()) return u->second.default_val.typed();
+        return {};
+    }
+    case Target::Kind::Particles: {
+        if (!o.particle_sys) return {};
+        const auto& in = o.particle_sys->instance();
+        if (p == "alpha") return in.alpha_mul;
+        if (p == "size") return in.size_mul;
+        if (p == "count") return in.count_mul;
+        if (p == "speed") return in.speed_mul;
+        if (p == "lifetime") return in.lifetime_mul;
+        if (p == "rate") return in.rate_mul;
+        if (p == "brightness") return in.brightness_mul;
+        if (p == "colorn") return in.color_mul;
+        if (p == "color") return in.color_mul * 255.0f;
+        if (p.rfind("controlpoint", 0) == 0 && p.size() == 13) return o.particle_sys->control_point(p[12] - '0');
+        return {};
+    }
+    case Target::Kind::Animation: {
+        const PuppetLayer* l = puppet_layer(o, t.a);
+        Puppet::AnimationInfo a;
+        if (!l) return {};
+        if (p == "visible") return l->visible;
+        if (p == "blend") return l->blend;
+        if (p == "rate") return l->rate;
+        if (p == "name") return l->name;
+        if (p == "playing") return l->playing;
+        if (p == "ended") return l->ended;
+        if (!o.puppet || !o.puppet->animation(l->animation, a)) return 0;
+        if (p == "fps") return a.fps;
+        if (p == "frameCount") return a.frames;
+        if (p == "duration") return a.length();
+        if (p == "frame") return a.single ? l->time * a.fps : std::fmod(l->time, a.length()) * a.fps;
+        return {};
+    }
+    case Target::Kind::Sprite: {
+        const Texture* tx = o.textures.empty() ? nullptr : o.textures[0];
+        if (p == "rate") return o.sprite_rate;
+        if (p == "playing") return o.sprite_playing && o.animated_sprite;
+        if (!tx || !o.animated_sprite) return p == "frame" ? 0 : p == "frameCount" ? 1 : 0;
+        if (p == "frame") return static_cast<int>(sprite_frame(o));
+        if (p == "frameCount") return static_cast<int>(tx->frames.size());
+        if (p == "duration") {
+            double all = 0.0;
+            for (const auto& f : tx->frames) all += std::max(0.01f, f.frametime);
+            return all;
+        }
+        return {};
+    }
+    default: return {};
+    }
+}
+
+bool Scene::set_value(const Target& t, const Json& v, bool file) {
+    // One NaN from a script would hide a layer for good
+    if (auto* n = std::get_if<double>(&v.data); n && !std::isfinite(*n)) return false;
+    if (auto* x = std::get_if<Json::Vec>(&v.data)) {
+        for (int i = 0; i < x->n; ++i)
+            if (!std::isfinite(x->v[i])) return false;
+    }
+    const std::string& p = t.prop;
+    if (t.kind == Target::Kind::Scene) {
+        if (p == "bloom") bloom_enabled_ = v.as_bool(bloom_enabled_);
+        else if (p == "bloomstrength") bloom_strength_ = v.as_float(bloom_strength_);
+        else if (p == "bloomthreshold") bloom_threshold_ = v.as_float(bloom_threshold_);
+        else if (p == "clearenabled") clear_enabled_ = v.as_bool(clear_enabled_);
+        else if (p == "clearcolor") clear_color_ = v.as_vec3(clear_color_);
+        else if (p == "fov") cam_fov_ = v.as_float(cam_fov_);
+        else if (p == "nearz") cam_near_ = v.as_float(cam_near_);
+        else if (p == "farz") cam_far_ = v.as_float(cam_far_);
+        else if (p == "zoom") cam_zoom_ = v.as_float(cam_zoom_);
+        else if (p == "camerashake") shake_enabled_ = v.as_bool(shake_enabled_);
+        else if (p == "camerashakespeed") shake_speed_ = v.as_float(shake_speed_);
+        else if (p == "camerashakeamplitude") shake_amp_ = v.as_float(shake_amp_);
+        else if (p == "cameraparallax") parallax_enabled_ = v.as_bool(parallax_enabled_);
+        else if (p == "cameraparallaxamount") parallax_amount_ = v.as_float(parallax_amount_);
+        else if (p == "cameraparallaxdelay") parallax_delay_ = std::max(0.01f, v.as_float(parallax_delay_));
+        else if (p == "cameraparallaxmouseinfluence") parallax_mouse_inf_ = v.as_float(parallax_mouse_inf_);
+        else return false;
+        return true;
+    }
+    if (!t.obj) return false;
+    SceneObject& o = *t.obj;
+    switch (t.kind) {
+    case Target::Kind::Layer:
+        if (p == "origin") {
+            // A Vec2 leaves the depth
+            if (auto* x = std::get_if<Json::Vec>(&v.data); x && x->n == 2) o.origin = glm::vec3(x->v.x, x->v.y, o.origin.z);
+            else o.origin = v.as_vec3(o.origin);
+        } else if (p == "scale") {
+            if (auto* x = std::get_if<Json::Vec>(&v.data); x && x->n == 2) o.scale = glm::vec3(x->v.x, x->v.y, o.scale.z);
+            else o.scale = v.as_vec3(o.scale);
+        } else if (p == "angles") {
+            o.angles = file ? v.as_vec3(o.angles) : glm::radians(v.as_vec3(glm::degrees(o.angles)));
+        } else if (p == "visible") o.visible = v.as_bool(o.visible);
+        else if (p == "alpha") o.alpha = v.as_float(o.alpha);
+        else if (p == "color") o.color = v.as_vec3(o.color);
+        else if (p == "text") o.text_value = v.as_string();
+        else if (p == "brightness") o.brightness = v.as_float(o.brightness);
+        else if (p == "name") o.name = v.as_string(o.name);
+        else if (p == "parallaxDepth") o.parallax_depth = v.as_vec2(o.parallax_depth);
+        else if (p == "alignment") o.alignment = v.as_string(o.alignment);
+        else if (p == "solid") o.solid = v.as_bool(o.solid);
+        else if (p == "font") o.font = v.as_string(o.font);
+        else if (p == "pointsize") o.point_size = std::clamp(v.as_float(o.point_size), 1.0f, 2000.0f);
+        else if (p == "horizontalalign") o.halign = v.as_string(o.halign);
+        else if (p == "verticalalign") o.valign = v.as_string(o.valign);
+        else if (p == "maxwidth") o.text_max_width = std::max(0, v.as_int());
+        else if (p == "maxrows") o.text_max_rows = std::max(0, v.as_int());
+        else if (p == "limitwidth") { if (!v.as_bool(true)) o.text_max_width = 0; }
+        else if (p == "limitrows") { if (!v.as_bool(true)) o.text_max_rows = 0; }
+        else if (p == "volume") o.volume = v.as_float(o.volume);
+        else if (kept_only(p)) o.extra[p] = v.typed();
+        else return false;
+        return true;
+    case Target::Kind::Effect:
+        if (p != "visible" || t.a < 0 || t.a >= static_cast<int>(o.effects.size())) return false;
+        o.effects[static_cast<size_t>(t.a)].visible = v.as_bool(true);
+        return true;
+    case Target::Kind::Material: {
+        std::map<std::string, Json>* values = &o.material_constants;
+        const CompiledShader* sh = o.shader;
+        if (t.a >= 0) {
+            if (t.a >= static_cast<int>(o.effects.size()) || t.b < 0 || t.b >= static_cast<int>(o.effects[static_cast<size_t>(t.a)].passes.size())) return false;
+            auto& pass = o.effects[static_cast<size_t>(t.a)].passes[static_cast<size_t>(t.b)];
+            values = &pass.constants;
+            sh = pass.shader;
+        }
+        const std::string low = to_lower_str(p);
+        for (auto& [k, old] : *values)
+            if (to_lower_str(k) == low) { old = v.typed(); return true; }
+        if (!sh || !sh->material_to_uniform.count(low)) return false;
+        (*values)[p] = v.typed();
+        return true;
+    }
+    case Target::Kind::Particles: {
+        if (!o.particle_sys) return false;
+        auto& in = o.particle_sys->instance();
+        if (p == "alpha") in.alpha_mul = v.as_float(in.alpha_mul);
+        else if (p == "size") in.size_mul = v.as_float(in.size_mul);
+        else if (p == "count") in.count_mul = v.as_float(in.count_mul);
+        else if (p == "speed") in.speed_mul = v.as_float(in.speed_mul);
+        else if (p == "lifetime") in.lifetime_mul = v.as_float(in.lifetime_mul);
+        else if (p == "rate") in.rate_mul = v.as_float(in.rate_mul);
+        else if (p == "brightness") in.brightness_mul = v.as_float(in.brightness_mul);
+        else if (p == "colorn") in.color_mul = v.as_vec3(in.color_mul);
+        else if (p == "color") in.color_mul = v.as_vec3(in.color_mul * 255.0f) / 255.0f;
+        else if (p.rfind("controlpoint", 0) == 0 && p.size() == 13) o.particle_sys->set_control_point(p[12] - '0', v.as_vec3());
+        else return false;
+        return true;
+    }
+    case Target::Kind::Animation: {
+        PuppetLayer* l = puppet_layer(o, t.a);
+        Puppet::AnimationInfo a;
+        if (!l) return false;
+        if (p == "visible") l->visible = v.as_bool(l->visible);
+        else if (p == "blend") l->blend = v.as_float(l->blend);
+        else if (p == "rate") l->rate = v.as_float(l->rate);
+        else if (p == "name") l->name = v.as_string();
+        else if (p == "playing") {
+            l->playing = v.as_bool();
+            // Played again after its end: from the start
+            if (l->playing && o.puppet && o.puppet->animation(l->animation, a) && a.single && l->time >= a.length()) l->time = 0.0;
+        } else if (p == "frame" && o.puppet && o.puppet->animation(l->animation, a)) l->time = v.as_double() / a.fps;
+        else return false;
+        return true;
+    }
+    case Target::Kind::Sprite: {
+        const Texture* tx = o.textures.empty() ? nullptr : o.textures[0];
+        if (p == "rate") o.sprite_rate = v.as_float(1.0f);
+        else if (p == "playing") o.sprite_playing = v.as_bool(true);
+        else if (p == "frame" && tx && !tx->frames.empty()) {
+            const int n = static_cast<int>(tx->frames.size());
+            const int at = ((v.as_int() % n) + n) % n;
+            o.sprite_time = 0.001f;
+            for (int i = 0; i < at; ++i) o.sprite_time += std::max(0.01f, tx->frames[static_cast<size_t>(i)].frametime);
+        } else return false;
+        return true;
+    }
+    default: return false;
+    }
 }
 
 void Scene::set_user_property(const std::string& key, const Json& val) {
     user_props_[key] = val;
-    refresh_user_properties();
-}
-
-void Scene::refresh_puppet_layers(SceneObject& obj) {
-    for (size_t i = 0; i < obj.puppet_layers.size(); ++i) {
-        auto& l = obj.puppet_layers[i];
-        const auto& b = obj.puppet_layer_binds[i];
-        l.visible = resolve_binding(b[0]).as_bool(true);
-        l.blend = resolve_binding(b[1]).as_float(1.0f);
-        l.rate = resolve_binding(b[2]).as_float(1.0f);
+    for (const auto& l : live_) {
+        if (l.from.user_key == key) set_value(l.to, resolve_binding(l.from), true);
     }
-}
-
-void Scene::refresh_user_properties() {
     for (auto& obj : objects_) {
-        refresh_puppet_layers(obj);
-        if (!obj.visible_bind.user_key.empty()) {
-            obj.visible = resolve_binding(obj.visible_bind).as_bool(obj.visible);
-        }
-        if (!obj.color_bind.user_key.empty()) {
-            obj.color = resolve_binding(obj.color_bind).as_vec3(obj.color);
-        }
-        if (!obj.alpha_bind.user_key.empty()) {
-            obj.alpha = resolve_binding(obj.alpha_bind).as_float(obj.alpha);
-        }
-        if (!obj.scale_bind.user_key.empty()) {
-            Json sv = resolve_binding(obj.scale_bind);
-            if (sv.is_number()) obj.scale = glm::vec3(sv.as_float(1.0f));
-            else obj.scale = sv.as_vec3(obj.scale);
-        }
-        for (const auto& [upk, mk] : obj.user_shader_values) {
-            auto it = user_props_.find(upk);
-            if (it != user_props_.end()) obj.material_constants[mk] = it->second;
-        }
-        if (obj.particle_sys) {
-            obj.particle_sys->set_user_props(user_props_);
-        }
-        for (auto& fx : obj.effects) {
-            if (!fx.visible_bind.user_key.empty()) {
-                fx.visible = resolve_binding(fx.visible_bind).as_bool(fx.visible);
-            }
-        }
+        for (const auto& [upk, mk] : obj->user_shader_values)
+            if (upk == key) obj->material_constants[mk] = val;
+        if (obj->particle_sys) obj->particle_sys->set_user_props(user_props_);
     }
+    if (scripts_) scripts_->setting_changed(key);
+}
+
+// ── What plays, the cursor ──────────────────────────────────────────────
+
+void Scene::set_media(const Json& m) {
+    media_ = m;
+    const std::string from = m["cover"].as_string();
+    if (from == cover_from_) return;
+    cover_from_ = from;
+    // Decoded aside: it can come from the network
+    if (cover_cancel_) *cover_cancel_ = true;
+    cover_cancel_ = std::make_shared<std::atomic<bool>>(false);
+    cover_loading_ = std::async(std::launch::async, load_cover, from, cover_cancel_);
+}
+
+void Scene::put_covers() {
+    if (cover_.ok()) {
+        if (!cover_tex_) cover_tex_ = std::make_unique<Texture>();
+        if (!cover_tex_->id) glGenTextures(1, &cover_tex_->id);
+        cover_tex_->tex_width = cover_tex_->img_width = cover_.width;
+        cover_tex_->tex_height = cover_tex_->img_height = cover_.height;
+        glBindTexture(GL_TEXTURE_2D, cover_tex_->id);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, cover_.width, cover_.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, cover_.rgba.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    for (auto& o : objects_)
+        for (const auto& [slot, own] : o->covers) o->textures[slot] = cover_.ok() ? cover_tex_.get() : own;
+}
+
+void Scene::sweep_textures(float dt) {
+    swept_ += dt;
+    if (!removed_ || swept_ < 5.0f) return;
+    swept_ = 0.0f;
+    std::set<const Texture*> used;
+    for (const auto& o : objects_) {
+        used.insert(o->textures.begin(), o->textures.end());
+        for (const auto& [slot, own] : o->covers) used.insert(own);
+        for (const auto& fx : o->effects)
+            for (const auto& p : fx.passes) used.insert(p.textures.begin(), p.textures.end());
+        if (o->particle_sys) used.insert(o->particle_sys->texture());
+    }
+    tex_cache_->sweep(used, 6);
+}
+
+void Scene::press(bool down) {
+    if (scripts_) scripts_->button(down);
+}
+
+glm::vec2 Scene::view_size(float aspect) const {
+    const float scene_aspect = ortho_w_ / std::max(1.0f, ortho_h_);
+    glm::vec2 vis(ortho_w_, ortho_h_);
+    // Fill crops the scene to the screen, fit shows all of it (the
+    // clear color around it), stretch shows all of it squeezed
+    if (fit_ == Fit::Fit) {
+        if (aspect > scene_aspect) vis.x = ortho_h_ * aspect;
+        else vis.y = ortho_w_ / aspect;
+    } else if (fit_ != Fit::Stretch) {
+        if (aspect > scene_aspect) vis.y = ortho_w_ / aspect;
+        else vis.x = ortho_h_ * aspect;
+    }
+    return vis / std::max(0.01f, cam_zoom_);
+}
+
+glm::vec2 Scene::shake() const {
+    if (!shake_enabled_ || shake_amp_ <= 0.0f) return glm::vec2(0.0f);
+    const float t = static_cast<float>(time_sec_) * shake_speed_;
+    return {std::sin(t * 1.3f) * shake_amp_ * ortho_w_ * 0.01f, std::cos(t * 1.7f) * shake_amp_ * ortho_h_ * 0.01f};
+}
+
+glm::vec3 Scene::cursor_world() const {
+    const glm::vec2 vis = view_size(static_cast<float>(screen_w_) / static_cast<float>(screen_h_));
+    const glm::vec2 from_middle(raw_cursor_.x - 0.5f, 0.5f - raw_cursor_.y);
+    return glm::vec3(glm::vec2(ortho_w_, ortho_h_) * 0.5f + from_middle * vis - shake(), 0.0f);
+}
+
+glm::vec2 Scene::text_middle(const SceneObject& obj) const {
+    // The origin is where the text starts, ends or has its middle
+    const float w = static_cast<float>(obj.text_tex_w), h = static_cast<float>(obj.text_tex_h);
+    return {obj.halign == "left" ? w * 0.5f : obj.halign == "right" ? -w * 0.5f : 0.0f,
+            obj.valign == "top" ? -h * 0.5f : obj.valign == "bottom" ? h * 0.5f : 0.0f};
+}
+
+bool Scene::hit(const SceneObject& obj, const glm::vec2& world, glm::vec2& local) const {
+    glm::vec2 half = obj.size * 0.5f, middle(0.0f);
+    if (obj.fullscreen) {
+        local = world - glm::vec2(ortho_w_, ortho_h_) * 0.5f;
+        return true;
+    }
+    if (obj.kind == SceneObject::Kind::Text) {
+        if (obj.text_tex) half = glm::vec2(obj.text_tex_w, obj.text_tex_h) * 0.5f;
+        middle = text_middle(obj);
+    }
+    const glm::mat4 m = placed(obj);
+    const glm::mat2 flat(m);
+    if (std::abs(glm::determinant(flat)) < 1e-8f) return false;
+    local = glm::inverse(flat) * (world - glm::vec2(m[3])) - middle;
+    return std::abs(local.x) <= half.x && std::abs(local.y) <= half.y;
 }
 
 void Scene::set_paused(bool paused) {
@@ -306,6 +684,15 @@ bool Scene::load(const fs::path& path) {
         return false;
     }
 
+    {
+        const fs::path whole = fs::weakly_canonical(path, ec);
+        uint32_t sum = 2166136261u;
+        for (const char c : whole.string()) sum = (sum ^ static_cast<unsigned char>(c)) * 16777619u;
+        char hex[9];
+        std::snprintf(hex, sizeof hex, "%08x", sum);
+        key_ = whole.filename().string() + "-" + hex;
+    }
+
     Json proj = Json::parse(*proj_txt);
     title_ = proj["title"].as_string(path.filename().string());
     type_str_ = to_lower_str(proj["type"].as_string("scene"));
@@ -314,9 +701,9 @@ bool Scene::load(const fs::path& path) {
     // Load user property defaults from project.json
     const auto& props = proj["general"]["properties"].as_object();
     for (const auto& [k, v] : props) {
-        if (v.is_object() && v.has("value")) {
-            user_props_[k] = v["value"];
-        }
+        if (!v.is_object()) continue;
+        user_types_[k] = to_lower_str(v["type"].as_string());
+        if (v.has("value")) user_props_[k] = v["value"];
     }
 
     if (type_str_ == "video") {
@@ -407,344 +794,351 @@ bool Scene::load_scene(const Json& /*proj_json*/, const std::string& scene_file)
 
     bloom_enabled_ = gen["bloom"].as_bool(false);
     bloom_threshold_ = gen["bloomthreshold"].as_float(0.65f);
-    bloom_strength_ = resolve_binding(parse_binding(gen["bloomstrength"])).as_float(1.0f);
+    bloom_strength_ = gen["bloomstrength"].is_object() ? gen["bloomstrength"]["value"].as_float(1.0f) : gen["bloomstrength"].as_float(1.0f);
 
     // Objects. Those whose shader is missing are dropped; without the
     // assets/ folder that is every object on Wallpaper Engine's stock shaders
-    int no_shader = 0;
+    no_shader_ = 0;
     size_t listed = 0;
+    std::map<int, SceneObject*> by_id;
+    std::vector<std::pair<SceneObject*, int>> inside;
     for (const auto& oj : sj["objects"].as_array()) {
-        if (oj.is_object()) ++listed;
         if (!oj.is_object()) continue;
-
-        SceneObject obj;
-        obj.id = oj["id"].as_int(0);
-        obj.parent_id = oj["parent"].as_int(0);
-        obj.name = oj["name"].as_string();
-
-        obj.visible_bind = parse_binding(oj["visible"]);
-        obj.visible = oj.has("visible") ? resolve_binding(obj.visible_bind).as_bool(true) : true;
-
-        obj.origin = resolve_binding(parse_binding(oj["origin"])).as_vec3(glm::vec3(0.0f));
-        obj.angles = resolve_binding(parse_binding(oj["angles"])).as_vec3(glm::vec3(0.0f));
-        obj.size = oj["size"].as_vec2(glm::vec2(0.0f));
-        obj.parallax_depth = oj["parallaxDepth"].as_vec2(glm::vec2(0.0f));
-        obj.alignment = oj["alignment"].as_string("center");
-        obj.brightness = oj["brightness"].as_float(1.0f);
-        obj.color_blend_mode = oj["colorBlendMode"].as_int(0);
-        obj.copy_background = oj["copybackground"].as_bool(false);
-
-        obj.color_bind = parse_binding(oj["color"]);
-        obj.color = oj.has("color") ? resolve_binding(obj.color_bind).as_vec3(glm::vec3(1.0f)) : glm::vec3(1.0f);
-
-        obj.alpha_bind = parse_binding(oj["alpha"]);
-        obj.alpha = oj.has("alpha") ? resolve_binding(obj.alpha_bind).as_float(1.0f) : 1.0f;
-
-        obj.scale_bind = parse_binding(oj["scale"]);
-        if (oj.has("scale")) {
-            Json sv = resolve_binding(obj.scale_bind);
-            if (sv.is_number()) obj.scale = glm::vec3(sv.as_float(1.0f));
-            else obj.scale = sv.as_vec3(glm::vec3(1.0f));
-        }
-
-        // Determine object kind: particle / image / text
-        if (oj.has("particle") && oj["particle"].is_string() && !oj["particle"].as_string().empty()) {
-            obj.kind = SceneObject::Kind::Particle;
-            ParticleInstanceOverride ov;
-            if (oj.has("instanceoverride") && oj["instanceoverride"].is_object()) {
-                const auto& io = oj["instanceoverride"];
-                if (io.has("colorn")) ov.color_mul = resolve_binding(parse_binding(io["colorn"])).as_vec3(glm::vec3(1.0f));
-                else if (io.has("color")) ov.color_mul = resolve_binding(parse_binding(io["color"])).as_vec3(glm::vec3(255.0f)) / 255.0f;
-                if (io.has("alpha")) ov.alpha_mul = resolve_binding(parse_binding(io["alpha"])).as_float(1.0f);
-                if (io.has("size")) ov.size_mul = resolve_binding(parse_binding(io["size"])).as_float(1.0f);
-                if (io.has("rate")) ov.rate_mul = resolve_binding(parse_binding(io["rate"])).as_float(1.0f);
-                if (io.has("speed")) ov.speed_mul = resolve_binding(parse_binding(io["speed"])).as_float(1.0f);
-                if (io.has("count")) ov.count_mul = resolve_binding(parse_binding(io["count"])).as_float(1.0f);
-                if (io.has("lifetime")) ov.lifetime_mul = resolve_binding(parse_binding(io["lifetime"])).as_float(1.0f);
-                if (io.has("brightness")) ov.brightness_mul = resolve_binding(parse_binding(io["brightness"])).as_float(1.0f);
-            }
-            obj.particle_sys = std::make_unique<ParticleSystem>();
-            if (obj.particle_sys->load(vfs_, *tex_cache_, *shader_cache_, oj["particle"].as_string(), ov, user_props_)) {
-                objects_.push_back(std::move(obj));
-            }
-        } else if (oj.has("text")) {
-            obj.kind = SceneObject::Kind::Text;
-            obj.font = oj["font"].as_string("systemfont_consolas");
-            obj.point_size = oj["pointsize"].as_float(32.0f);
-            obj.halign = oj["horizontalalign"].as_string("center");
-            if (oj["limitwidth"].as_bool(false)) obj.text_max_width = static_cast<int>(oj["maxwidth"].as_float(0.0f));
-            if (oj["limitrows"].as_bool(false)) obj.text_max_rows = oj["maxrows"].as_int(0);
-            obj.text_ellipsis = oj["limituseellipsis"].as_bool(false);
-            obj.valign = oj["verticalalign"].as_string("center");
-            const auto& tj = oj["text"];
-            if (tj.is_string()) {
-                obj.text_value = tj.as_string();
-            } else if (tj.is_object()) {
-                obj.text_value = tj["value"].as_string();
-                if (tj.has("script") && tj["script"].is_string()) {
-                    obj.text_script = std::make_unique<PropertyScript>();
-                    obj.text_script->init(tj["script"].as_string(), tj["scriptproperties"]);
-                }
-            }
-            objects_.push_back(std::move(obj));
-        } else if (oj.has("image") && oj["image"].is_string() && !oj["image"].as_string().empty()) {
-            obj.kind = SceneObject::Kind::Image;
-            // One that cannot be drawn may still hold others
-            auto leave_out = [&] {
-                obj.kind = SceneObject::Kind::Group;
-                objects_.push_back(std::move(obj));
-            };
-            std::string model_path = oj["image"].as_string();
-            auto mtxt = vfs_.read_text(model_path);
-            if (!mtxt) { leave_out(); continue; }
-            Json model_j = Json::parse(*mtxt);
-            if (model_j["fullscreen"].as_bool(false)) obj.fullscreen = true;
-            obj.passthrough = model_j["passthrough"].as_bool(false);
-            if (obj.passthrough && obj.fullscreen) obj.copy_background = true;
-
-            std::string mat_path = model_j["material"].as_string();
-            auto mat_txt = vfs_.read_text(mat_path);
-            if (!mat_txt) { leave_out(); continue; }
-            Json mat_j = Json::parse(*mat_txt);
-            const auto& passes = mat_j["passes"].as_array();
-            if (passes.empty()) { leave_out(); continue; }
-
-            const auto& pass0 = passes[0];
-            std::string shader_name = pass0["shader"].as_string("genericimage4");
-            obj.blending = pass0["blending"].as_string("translucent");
-
-            std::map<std::string, int> combos;
-            for (const auto& [ck, cv] : pass0["combos"].as_object()) {
-                combos[ck] = cv.as_int(0);
-            }
-            if (obj.color_blend_mode > 0) {
-                combos["BLENDMODE"] = obj.color_blend_mode;
-            }
-            if (is_ortho_) combos["SCENE_ORTHO"] = 1;
-
-            for (const auto& tj : pass0["textures"].as_array()) {
-                if (tj.is_string() && !tj.as_string().empty() && tj.as_string() != "_rt_FullFrameBuffer") {
-                    obj.textures.push_back(tex_cache_->load(tj.as_string()));
-                } else {
-                    obj.textures.push_back(nullptr);
-                }
-            }
-
-            for (const auto& [uk, uv] : pass0["constantshadervalues"].as_object()) {
-                obj.material_constants[uk] = uv;
-            }
-            for (const auto& [upk, mk] : pass0["usershadervalues"].as_object()) {
-                if (mk.is_string()) {
-                    obj.user_shader_values[upk] = mk.as_string();
-                    auto it = user_props_.find(upk);
-                    if (it != user_props_.end()) obj.material_constants[mk.as_string()] = it->second;
-                }
-            }
-
-            if (!obj.textures.empty() && obj.textures[0]) {
-                Texture* t0 = obj.textures[0];
-                combos["TEX0FORMAT"] = static_cast<int>(t0->format);
-                if (t0->is_spritesheet && !t0->frames.empty()) {
-                    combos["SPRITESHEET"] = 1;
-                    obj.animated_sprite = true;
-                }
-                if (obj.size.x <= 0.0f || obj.size.y <= 0.0f) {
-                    obj.size = glm::vec2(model_j["width"].as_float(static_cast<float>(t0->img_width)),
-                                         model_j["height"].as_float(static_cast<float>(t0->img_height)));
-                }
-            }
-
-            if (std::string mdl = model_j["puppet"].as_string(); !mdl.empty()) {
-                auto data = vfs_.read_bytes(mdl);
-                auto puppet = std::make_unique<Puppet>();
-                if (data && puppet->load(*data, mdl)) {
-                    combos["SKINNING"] = 1;
-                    combos["BONECOUNT"] = puppet->bone_count();
-                    obj.puppet = std::move(puppet);
-                    for (const auto& lj : oj["animationlayers"].as_array()) {
-                        PuppetLayer l;
-                        l.animation = lj["animation"].as_int();
-                        l.additive = lj["additive"].as_bool(false);
-                        obj.puppet_layers.push_back(l);
-                        obj.puppet_layer_binds.push_back({parse_binding(lj["visible"]), parse_binding(lj["blend"]), parse_binding(lj["rate"])});
-                    }
-                    refresh_puppet_layers(obj);
-                } else {
-                    // Its picture is only the cut parts side by side: nothing
-                    // is better than that
-                    std::cerr << "[scene] left out: " << obj.name << "\n";
-                    leave_out();
-                    continue;
-                }
-            }
-
-            std::set<int> bound;
-            for (size_t ti = 0; ti < obj.textures.size(); ++ti) {
-                if (obj.textures[ti]) bound.insert(static_cast<int>(ti));
-            }
-            obj.shader = shader_cache_->get(shader_name, combos, bound);
-            if (!obj.shader) {
-                ++no_shader;
-                leave_out();
-                continue;
-            }
-
-            // Parse optional multi-pass effects chain on this image object
-            for (const auto& fxj : oj["effects"].as_array()) {
-                if (!fxj.is_object()) continue;
-                ImageEffect fx;
-                fx.visible_bind = parse_binding(fxj["visible"]);
-                fx.visible = fxj.has("visible") ? resolve_binding(fx.visible_bind).as_bool(true) : true;
-
-                std::string fx_file = fxj["file"].as_string();
-                auto fx_txt = vfs_.read_text(fx_file);
-                if (!fx_txt) continue;
-                // Register the effect's directory so its materials/ and shaders/ resolve via VFS
-                if (auto fx_loc = vfs_.locate(fx_file); fx_loc && fx_loc->offset == 0) {
-                    vfs_.add_extra_dir(fx_loc->disk_path.parent_path());
-                }
-                Json fx_def = Json::parse(*fx_txt);
-                const auto& def_passes = fx_def["passes"].as_array();
-                const auto& ov_passes = fxj["passes"].as_array();
-
-                for (const auto& fj : fx_def["fbos"].as_array()) {
-                    EffectBuffer buf;
-                    buf.name = fj["name"].as_string();
-                    buf.format = fj["format"].as_string("rgba_backbuffer");
-                    buf.scale = std::max(0.01f, fj["scale"].as_float(1.0f));
-                    buf.width = fj["width"].as_int(0);
-                    buf.height = fj["height"].as_int(0);
-                    buf.fit = fj["fit"].as_int(0);
-                    buf.unique = fj["unique"].as_bool(false);
-                    buf.repeat = fj["uvs"].as_string() == "repeat";
-                    fx.buffers.push_back(std::move(buf));
-                }
-
-                bool whole = true;
-                for (size_t pi = 0; pi < def_passes.size(); ++pi) {
-                    EffectPass ep;
-                    ep.target = def_passes[pi]["target"].as_string();
-                    if (def_passes[pi].has("command")) {
-                        ep.command = def_passes[pi]["command"].as_string();
-                        ep.source = def_passes[pi]["source"].as_string();
-                        fx.passes.push_back(std::move(ep));
-                        continue;
-                    }
-                    for (const auto& bj : def_passes[pi]["bind"].as_array()) {
-                        const int slot = bj["index"].as_int(0);
-                        if (slot >= 0 && slot < 8) ep.binds[slot] = bj["name"].as_string();
-                    }
-                    std::string pmat_path = def_passes[pi]["material"].as_string();
-                    auto pm_txt = vfs_.read_text(pmat_path);
-                    if (!pm_txt) { whole = false; break; }
-                    Json pm_j = Json::parse(*pm_txt);
-                    const auto& pm_passes = pm_j["passes"].as_array();
-                    if (pm_passes.empty()) { whole = false; break; }
-
-                    const auto& base_p = pm_passes[0];
-                    std::string pshader = base_p["shader"].as_string();
-                    ep.blending = base_p["blending"].as_string("normal");
-
-                    std::map<std::string, int> pcombos;
-                    for (const auto& [ck, cv] : base_p["combos"].as_object()) pcombos[ck] = cv.as_int(0);
-                    for (const auto& [uk, uv] : base_p["constantshadervalues"].as_object()) ep.constants[uk] = uv;
-
-                    std::vector<std::string> tex_names;
-                    for (const auto& t : base_p["textures"].as_array()) {
-                        tex_names.push_back(t.is_string() ? t.as_string() : "");
-                    }
-
-                    // Apply scene-level overrides for this effect pass
-                    if (pi < ov_passes.size() && ov_passes[pi].is_object()) {
-                        const auto& ovp = ov_passes[pi];
-                        for (const auto& [ck, cv] : ovp["combos"].as_object()) pcombos[ck] = cv.as_int(0);
-                        for (const auto& [uk, uv] : ovp["constantshadervalues"].as_object()) {
-                            ep.constants[uk] = resolve_binding(parse_binding(uv));
-                        }
-                        const auto& ovt = ovp["textures"].as_array();
-                        if (ovt.size() > tex_names.size()) tex_names.resize(ovt.size());
-                        for (size_t ti = 0; ti < ovt.size(); ++ti) {
-                            if (ovt[ti].is_string() && !ovt[ti].as_string().empty()) {
-                                tex_names[ti] = ovt[ti].as_string();
-                            }
-                        }
-                    }
-
-                    if (tex_names.size() > 8) tex_names.resize(8);
-                    ep.textures.resize(tex_names.size(), nullptr);
-                    for (size_t ti = 0; ti < tex_names.size(); ++ti) {
-                        if (tex_names[ti].empty()) continue;
-                        const bool own = std::any_of(fx.buffers.begin(), fx.buffers.end(), [&](const auto& f) { return f.name == tex_names[ti]; });
-                        if (own || tex_names[ti].rfind("_rt_", 0) == 0) ep.binds[static_cast<int>(ti)] = tex_names[ti];
-                        else ep.textures[ti] = tex_cache_->load(tex_names[ti]);
-                    }
-
-                    std::set<int> bound;
-                    for (size_t ti = 0; ti < ep.textures.size(); ++ti) {
-                        if (ep.textures[ti]) bound.insert(static_cast<int>(ti));
-                    }
-                    for (const auto& [slot, name] : ep.binds) bound.insert(slot);
-                    ep.shader = shader_cache_->get(pshader, pcombos, bound);
-                    if (!ep.shader) { whole = false; break; }
-                    // What the shader names for the slots nothing fills
-                    for (const auto& [slot, name] : ep.shader->default_textures) {
-                        if (slot <= 0 || slot >= 8 || bound.count(slot) || name.empty()) continue;
-                        if (ep.shader->loc("g_Texture" + std::to_string(slot)) < 0) continue;
-                        if (name.rfind("_rt_", 0) == 0) { ep.binds[slot] = name; continue; }
-                        if (ep.textures.size() <= static_cast<size_t>(slot)) ep.textures.resize(static_cast<size_t>(slot) + 1, nullptr);
-                        ep.textures[static_cast<size_t>(slot)] = tex_cache_->load(name);
-                    }
-                    fx.passes.push_back(std::move(ep));
-                }
-                // Half an effect draws nonsense
-                if (!whole) {
-                    std::cerr << "[scene] effect left out: " << fx_file << " on " << obj.name << "\n";
-                    continue;
-                }
-
-                if (!fx.passes.empty()) obj.effects.push_back(std::move(fx));
-            }
-
-            objects_.push_back(std::move(obj));
-        } else {
-            // Only holds others (and, for now, models, lights and sounds)
-            obj.kind = SceneObject::Kind::Group;
-            objects_.push_back(std::move(obj));
+        ++listed;
+        if (SceneObject* obj = add_object(oj)) {
+            by_id[obj->id] = obj;
+            if (const int p = oj["parent"].as_int(0)) inside.emplace_back(obj, p);
         }
     }
-
-    // Who is inside whom
-    std::map<int, int> by_id;
-    for (size_t i = 0; i < objects_.size(); ++i) by_id[objects_[i].id] = static_cast<int>(i);
-    for (auto& obj : objects_) {
-        if (auto it = by_id.find(obj.parent_id); obj.parent_id != 0 && it != by_id.end()) obj.parent = it->second;
+    for (const auto& [obj, p] : inside) {
+        if (auto it = by_id.find(p); it != by_id.end()) set_parent(*obj, it->second);
     }
-    for (auto& obj : objects_) {
-        size_t steps = 0;
-        for (int p = obj.parent; p >= 0; p = objects_[static_cast<size_t>(p)].parent) {
-            if (++steps > objects_.size()) { obj.parent = -1; break; } // in a circle
-        }
+    for (const auto& [k, v] : gen.as_object()) {
+        if (v.is_object() && (v.has("user") || v.has("script"))) link(v, {Target::Kind::Scene, nullptr, 0, 0, k});
     }
-    const bool drawn = std::any_of(objects_.begin(), objects_.end(), [](const auto& o) { return o.kind != SceneObject::Kind::Group; });
+    const bool drawn = std::any_of(objects_.begin(), objects_.end(), [](const auto& o) { return o->kind != SceneObject::Kind::Group && o->kind != SceneObject::Kind::Sound; });
 
     // A scene that would draw only part of itself (or nothing) is a failed
     // load, so the previous wallpaper comes back instead of a bare clear color
-    if (no_shader > 0 && assets_dir_.empty()) {
+    if (no_shader_ > 0 && assets_dir_.empty()) {
         error_ = "needs Wallpaper Engine's assets folder";
     } else if (!drawn && listed > 0) {
         error_ = "nothing in it could be drawn";
     }
     if (!error_.empty()) {
         std::cerr << "[scene] " << error_ << " (" << objects_.size() << " of " << listed
-                  << " objects, " << no_shader << " without a shader)\n";
+                  << " objects, " << no_shader_ << " without a shader)\n";
+        scripts_.reset();
+        live_.clear();
         objects_.clear();
         return false;
     }
 
     mode_ = Mode::Scene;
+    if (cover_.ok()) {
+        put_covers();
+        if (scripts_) scripts_->cover(cover_);
+    }
     std::cerr << "[scene] loaded " << objects_.size() << " scene objects ("
               << ortho_w_ << "x" << ortho_h_ << ", ortho=" << is_ortho_ << ")\n";
     return true;
+}
+
+void Scene::set_parent(SceneObject& obj, SceneObject* parent) {
+    for (const SceneObject* p = parent; p; p = p->parent)
+        if (p == &obj) return; // in a circle
+    obj.parent = parent;
+}
+
+void Scene::remove_object(SceneObject* obj) {
+    removed_ = true;
+    std::erase_if(live_, [&](const Live& l) { return l.to.obj == obj; });
+    if (scripts_) scripts_->forget(obj);
+    for (auto& o : objects_)
+        if (o->parent == obj) o->parent = nullptr;
+    std::erase_if(objects_, [&](const auto& o) { return o.get() == obj; });
+}
+
+SceneObject* Scene::add_object(const Json& oj) {
+    objects_.push_back(std::make_unique<SceneObject>());
+    SceneObject& obj = *objects_.back();
+    obj.handle = next_handle_++;
+    obj.id = oj["id"].as_int(0);
+    obj.name = oj["name"].as_string();
+    obj.config = oj;
+    obj.size = oj["size"].as_vec2(glm::vec2(0.0f));
+    obj.solid = oj["solid"].as_bool(true);
+    obj.color_blend_mode = oj["colorBlendMode"].as_int(0);
+    obj.copy_background = oj["copybackground"].as_bool(false);
+    const auto linked = [&](std::initializer_list<const char*> names) {
+        for (const char* p : names) link(oj[p], {Target::Kind::Layer, &obj, 0, 0, p});
+    };
+    linked({"visible", "origin", "angles", "scale", "color", "alpha", "brightness", "parallaxDepth", "alignment"});
+
+    // Determine object kind: particle / image / text / sound
+    if (oj["particle"].is_string() && !oj["particle"].as_string().empty()) {
+        obj.kind = SceneObject::Kind::Particle;
+        const auto& io = oj["instanceoverride"];
+        ParticleInstanceOverride ov;
+        if (io.has("count")) ov.count_mul = resolve_binding(parse_binding(io["count"])).as_float(1.0f);
+        obj.particle_sys = std::make_unique<ParticleSystem>();
+        if (!obj.particle_sys->load(vfs_, *tex_cache_, *shader_cache_, oj["particle"].as_string(), ov, user_props_)) {
+            remove_object(&obj);
+            return nullptr;
+        }
+        for (const auto& [k, v] : io.as_object()) link(v, {Target::Kind::Particles, &obj, 0, 0, k});
+    } else if (oj.has("text")) {
+        obj.kind = SceneObject::Kind::Text;
+        obj.font = "systemfont_consolas";
+        obj.text_ellipsis = oj["limituseellipsis"].as_bool(false);
+        linked({"font", "pointsize", "horizontalalign", "verticalalign", "text", "opaquebackground", "backgroundcolor", "padding", "anchor"});
+        if (oj["limitwidth"].as_bool(false)) linked({"maxwidth"});
+        if (oj["limitrows"].as_bool(false)) linked({"maxrows"});
+    } else if (oj["image"].is_string() && !oj["image"].as_string().empty()) {
+        obj.kind = SceneObject::Kind::Image;
+        load_image_object(obj, oj);
+    } else if (oj.has("sound")) {
+        obj.kind = SceneObject::Kind::Sound;
+        obj.sound_loops = oj["playbackmode"].as_string("loop") == "loop";
+        linked({"volume"});
+    } else {
+        // Only holds others (and, for now, models and lights)
+        obj.kind = SceneObject::Kind::Group;
+    }
+    return &obj;
+}
+
+void Scene::load_image_object(SceneObject& obj, const Json& oj) {
+    // One that cannot be drawn may still hold others
+    auto leave_out = [&] { obj.kind = SceneObject::Kind::Group; };
+    std::string model_path = oj["image"].as_string();
+    auto mtxt = vfs_.read_text(model_path);
+    if (!mtxt) { leave_out(); return; }
+    Json model_j = Json::parse(*mtxt);
+    if (model_j["fullscreen"].as_bool(false)) obj.fullscreen = true;
+    obj.passthrough = model_j["passthrough"].as_bool(false);
+    if (obj.passthrough && obj.fullscreen) obj.copy_background = true;
+
+    std::string mat_path = model_j["material"].as_string();
+    auto mat_txt = vfs_.read_text(mat_path);
+    if (!mat_txt) { leave_out(); return; }
+    Json mat_j = Json::parse(*mat_txt);
+    const auto& passes = mat_j["passes"].as_array();
+    if (passes.empty()) { leave_out(); return; }
+
+    const auto& pass0 = passes[0];
+    std::string shader_name = pass0["shader"].as_string("genericimage4");
+    obj.blending = pass0["blending"].as_string("translucent");
+
+    std::map<std::string, int> combos;
+    for (const auto& [ck, cv] : pass0["combos"].as_object()) {
+        combos[ck] = cv.as_int(0);
+    }
+    if (obj.color_blend_mode > 0) {
+        combos["BLENDMODE"] = obj.color_blend_mode;
+    }
+    if (is_ortho_) combos["SCENE_ORTHO"] = 1;
+
+    for (const auto& tj : pass0["textures"].as_array()) {
+        if (tj.is_string() && !tj.as_string().empty() && tj.as_string() != "_rt_FullFrameBuffer") {
+            obj.textures.push_back(tex_cache_->load(tj.as_string()));
+        } else {
+            obj.textures.push_back(nullptr);
+        }
+    }
+
+    const auto& user_tex = pass0["usertextures"].as_array();
+    for (size_t ti = 0; ti < user_tex.size(); ++ti) {
+        if (user_tex[ti]["name"].as_string().rfind("$media", 0) != 0) continue;
+        if (obj.textures.size() <= ti) obj.textures.resize(ti + 1, nullptr);
+        obj.covers[ti] = obj.textures[ti];
+    }
+
+    for (const auto& [uk, uv] : pass0["constantshadervalues"].as_object()) {
+        obj.material_constants[uk] = uv.typed();
+    }
+    for (const auto& [upk, mk] : pass0["usershadervalues"].as_object()) {
+        if (mk.is_string()) {
+            obj.user_shader_values[upk] = mk.as_string();
+            auto it = user_props_.find(upk);
+            if (it != user_props_.end()) obj.material_constants[mk.as_string()] = it->second;
+        }
+    }
+
+    if (!obj.textures.empty() && obj.textures[0]) {
+        Texture* t0 = obj.textures[0];
+        combos["TEX0FORMAT"] = static_cast<int>(t0->format);
+        if (t0->is_spritesheet && !t0->frames.empty()) {
+            combos["SPRITESHEET"] = 1;
+            obj.animated_sprite = true;
+        }
+        if (obj.size.x <= 0.0f || obj.size.y <= 0.0f) {
+            obj.size = glm::vec2(model_j["width"].as_float(static_cast<float>(t0->img_width)),
+                                 model_j["height"].as_float(static_cast<float>(t0->img_height)));
+        }
+    }
+
+    if (std::string mdl = model_j["puppet"].as_string(); !mdl.empty()) {
+        auto data = vfs_.read_bytes(mdl);
+        auto puppet = std::make_unique<Puppet>();
+        if (data && puppet->load(*data, mdl)) {
+            combos["SKINNING"] = 1;
+            combos["BONECOUNT"] = puppet->bone_count();
+            obj.puppet = std::move(puppet);
+            for (const auto& lj : oj["animationlayers"].as_array()) {
+                PuppetLayer l;
+                l.uid = next_handle_++;
+                l.name = lj["name"].as_string();
+                l.animation = lj["animation"].as_int();
+                l.additive = lj["additive"].as_bool(false);
+                obj.puppet_layers.push_back(l);
+                for (const char* p : {"visible", "blend", "rate"}) link(lj[p], {Target::Kind::Animation, &obj, l.uid, 0, p});
+            }
+        } else {
+            // Its picture is only the cut parts side by side: nothing
+            // is better than that
+            std::cerr << "[scene] left out: " << obj.name << "\n";
+            leave_out();
+            return;
+        }
+    }
+
+    std::set<int> bound;
+    for (size_t ti = 0; ti < obj.textures.size(); ++ti) {
+        if (obj.textures[ti]) bound.insert(static_cast<int>(ti));
+    }
+    obj.shader = shader_cache_->get(shader_name, combos, bound);
+    if (!obj.shader) {
+        ++no_shader_;
+        leave_out();
+        return;
+    }
+
+    load_effects(obj, oj);
+}
+
+void Scene::load_effects(SceneObject& obj, const Json& oj) {
+    // Parse optional multi-pass effects chain on this image object
+    for (const auto& fxj : oj["effects"].as_array()) {
+        if (!fxj.is_object()) continue;
+        ImageEffect fx;
+        fx.name = fxj["name"].as_string();
+        // Its values are linked once it is in its place
+        std::vector<std::pair<const Json*, Target>> values;
+        const int at = static_cast<int>(obj.effects.size());
+
+        std::string fx_file = fxj["file"].as_string();
+        auto fx_txt = vfs_.read_text(fx_file);
+        if (!fx_txt) continue;
+        // Register the effect's directory so its materials/ and shaders/ resolve via VFS
+        if (auto fx_loc = vfs_.locate(fx_file); fx_loc && fx_loc->offset == 0) {
+            vfs_.add_extra_dir(fx_loc->disk_path.parent_path());
+        }
+        Json fx_def = Json::parse(*fx_txt);
+        const auto& def_passes = fx_def["passes"].as_array();
+        const auto& ov_passes = fxj["passes"].as_array();
+
+        for (const auto& fj : fx_def["fbos"].as_array()) {
+            EffectBuffer buf;
+            buf.name = fj["name"].as_string();
+            buf.format = fj["format"].as_string("rgba_backbuffer");
+            buf.scale = std::max(0.01f, fj["scale"].as_float(1.0f));
+            buf.width = fj["width"].as_int(0);
+            buf.height = fj["height"].as_int(0);
+            buf.fit = fj["fit"].as_int(0);
+            buf.unique = fj["unique"].as_bool(false);
+            buf.repeat = fj["uvs"].as_string() == "repeat";
+            fx.buffers.push_back(std::move(buf));
+        }
+
+        bool whole = true;
+        for (size_t pi = 0; pi < def_passes.size(); ++pi) {
+            EffectPass ep;
+            ep.target = def_passes[pi]["target"].as_string();
+            if (def_passes[pi].has("command")) {
+                ep.command = def_passes[pi]["command"].as_string();
+                ep.source = def_passes[pi]["source"].as_string();
+                fx.passes.push_back(std::move(ep));
+                continue;
+            }
+            for (const auto& bj : def_passes[pi]["bind"].as_array()) {
+                const int slot = bj["index"].as_int(0);
+                if (slot >= 0 && slot < 8) ep.binds[slot] = bj["name"].as_string();
+            }
+            std::string pmat_path = def_passes[pi]["material"].as_string();
+            auto pm_txt = vfs_.read_text(pmat_path);
+            if (!pm_txt) { whole = false; break; }
+            Json pm_j = Json::parse(*pm_txt);
+            const auto& pm_passes = pm_j["passes"].as_array();
+            if (pm_passes.empty()) { whole = false; break; }
+
+            const auto& base_p = pm_passes[0];
+            std::string pshader = base_p["shader"].as_string();
+            ep.blending = base_p["blending"].as_string("normal");
+
+            std::map<std::string, int> pcombos;
+            for (const auto& [ck, cv] : base_p["combos"].as_object()) pcombos[ck] = cv.as_int(0);
+            for (const auto& [uk, uv] : base_p["constantshadervalues"].as_object()) ep.constants[uk] = uv.typed();
+
+            std::vector<std::string> tex_names;
+            for (const auto& t : base_p["textures"].as_array()) {
+                tex_names.push_back(t.is_string() ? t.as_string() : "");
+            }
+
+            // Apply scene-level overrides for this effect pass
+            if (pi < ov_passes.size() && ov_passes[pi].is_object()) {
+                const auto& ovp = ov_passes[pi];
+                for (const auto& [ck, cv] : ovp["combos"].as_object()) pcombos[ck] = cv.as_int(0);
+                for (const auto& [uk, uv] : ovp["constantshadervalues"].as_object()) {
+                    ep.constants[uk] = Json();
+                    values.push_back({&uv, {Target::Kind::Material, &obj, at, static_cast<int>(fx.passes.size()), uk}});
+                }
+                const auto& ovt = ovp["textures"].as_array();
+                if (ovt.size() > tex_names.size()) tex_names.resize(ovt.size());
+                for (size_t ti = 0; ti < ovt.size(); ++ti) {
+                    if (ovt[ti].is_string() && !ovt[ti].as_string().empty()) {
+                        tex_names[ti] = ovt[ti].as_string();
+                    }
+                }
+            }
+
+            if (tex_names.size() > 8) tex_names.resize(8);
+            ep.textures.resize(tex_names.size(), nullptr);
+            for (size_t ti = 0; ti < tex_names.size(); ++ti) {
+                if (tex_names[ti].empty()) continue;
+                const bool own = std::any_of(fx.buffers.begin(), fx.buffers.end(), [&](const auto& f) { return f.name == tex_names[ti]; });
+                if (own || tex_names[ti].rfind("_rt_", 0) == 0) ep.binds[static_cast<int>(ti)] = tex_names[ti];
+                else ep.textures[ti] = tex_cache_->load(tex_names[ti]);
+            }
+
+            std::set<int> bound;
+            for (size_t ti = 0; ti < ep.textures.size(); ++ti) {
+                if (ep.textures[ti]) bound.insert(static_cast<int>(ti));
+            }
+            for (const auto& [slot, name] : ep.binds) bound.insert(slot);
+            ep.shader = shader_cache_->get(pshader, pcombos, bound);
+            if (!ep.shader) { whole = false; break; }
+            // What the shader names for the slots nothing fills
+            for (const auto& [slot, name] : ep.shader->default_textures) {
+                if (slot <= 0 || slot >= 8 || bound.count(slot) || name.empty()) continue;
+                if (ep.shader->loc("g_Texture" + std::to_string(slot)) < 0) continue;
+                if (name.rfind("_rt_", 0) == 0) { ep.binds[slot] = name; continue; }
+                if (ep.textures.size() <= static_cast<size_t>(slot)) ep.textures.resize(static_cast<size_t>(slot) + 1, nullptr);
+                ep.textures[static_cast<size_t>(slot)] = tex_cache_->load(name);
+            }
+            fx.passes.push_back(std::move(ep));
+        }
+        // Half an effect draws nonsense
+        if (!whole) {
+            std::cerr << "[scene] effect left out: " << fx_file << " on " << obj.name << "\n";
+            continue;
+        }
+
+        if (fx.passes.empty()) continue;
+        obj.effects.push_back(std::move(fx));
+        link(fxj["visible"], {Target::Kind::Effect, &obj, at, 0, "visible"});
+        for (const auto& [j, t] : values) link(*j, t);
+    }
 }
 
 void Scene::ensure_common_gl() {
@@ -930,11 +1324,17 @@ void Scene::ensure_fbos(int w, int h) {
 
 bool Scene::uses_cursor() const {
     if (mode_ != Mode::Scene) return false;
-    if (parallax_enabled_) return true;
-    for (const auto& obj : objects_) {
-        if (obj.particle_sys && obj.particle_sys->uses_mouse()) return true;
-    }
-    return false;
+    if (parallax_enabled_ || (scripts_ && scripts_->wants_cursor())) return true;
+    return std::any_of(objects_.begin(), objects_.end(), [](const auto& o) { return o->particle_sys && o->particle_sys->uses_mouse(); });
+}
+
+std::vector<std::string> Scene::wants() const {
+    std::vector<std::string> w;
+    if (mode_ != Mode::Scene) return w;
+    const bool cover = std::any_of(objects_.begin(), objects_.end(), [](const auto& o) { return !o->covers.empty(); });
+    if (cover || (scripts_ && scripts_->wants_media())) w.push_back("media");
+    if (scripts_ && scripts_->wants_button()) w.push_back("button");
+    return w;
 }
 
 std::string Scene::video_decoders() const {
@@ -965,18 +1365,26 @@ bool Scene::update(float dt) {
     float smooth_k = 1.0f - std::exp(-dt / std::max(0.01f, parallax_delay_));
     smooth_cursor_ += (target - smooth_cursor_) * smooth_k;
 
-    // Cursor in scene world space (bottom-left origin [0..ortho_w, 0..ortho_h])
-    glm::vec3 cursor_world(raw_cursor_.x * ortho_w_, (1.0f - raw_cursor_.y) * ortho_h_, 0.0f);
+    // Bones first: scripts move them on from where the animations put them
+    for (auto& o : objects_)
+        if (o->puppet) o->puppet->advance(o->puppet_layers, dt);
+    if (cover_loading_.valid() && cover_loading_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        cover_ = cover_loading_.get();
+        put_covers();
+        if (scripts_) scripts_->cover(cover_);
+    }
+    if (scripts_) scripts_->frame(dt);
+    sweep_textures(dt);
 
-    for (auto& obj : objects_) {
-        if (!shown(obj)) continue;
-
+    const glm::vec3 cursor = cursor_world();
+    for (size_t i = 0; i < objects_.size(); ++i) {
+        auto& obj = *objects_[i];
         if (obj.kind == SceneObject::Kind::Image && obj.animated_sprite) {
-            obj.sprite_time += dt;
-        } else if (obj.kind == SceneObject::Kind::Particle && obj.particle_sys) {
+            if (obj.sprite_playing) obj.sprite_time += dt * obj.sprite_rate;
+        } else if (obj.kind == SceneObject::Kind::Particle && obj.particle_sys && shown(obj)) {
             // Convert world cursor to particle local space
             const glm::mat4 world = world_matrix(obj);
-            glm::vec3 local_cursor = cursor_world - glm::vec3(world[3]);
+            glm::vec3 local_cursor = cursor - glm::vec3(world[3]);
             const glm::mat2 flat(world);
             if (std::abs(glm::determinant(flat)) > 1e-8f) {
                 const glm::vec2 l = glm::inverse(flat) * glm::vec2(local_cursor);
@@ -984,14 +1392,14 @@ bool Scene::update(float dt) {
                 local_cursor.y = l.y;
             }
             obj.particle_sys->update(dt, local_cursor);
-        } else if (obj.kind == SceneObject::Kind::Text && obj.text_script && obj.text_script->valid()) {
-            obj.text_value = obj.text_script->update_string(obj.text_value, dt, time_sec_);
         }
     }
     return true;
 }
 
 void Scene::render(int fb_width, int fb_height) {
+    screen_w_ = std::max(1, fb_width);
+    screen_h_ = std::max(1, fb_height);
     if (fb_width <= 0 || fb_height <= 0 || mode_ == Mode::None) return;
     ensure_common_gl();
 
@@ -1097,31 +1505,10 @@ void Scene::render_scene(int fb_w, int fb_h) {
 
     float screen_aspect = static_cast<float>(fb_w) / static_cast<float>(fb_h);
     if (is_ortho_) {
-        float scene_aspect = ortho_w_ / std::max(1.0f, ortho_h_);
-        float vis_w = ortho_w_;
-        float vis_h = ortho_h_;
-        // Fill crops the scene to the screen, fit shows all of it (the
-        // clear color around it), stretch shows all of it squeezed
-        if (fit_ == Fit::Fit) {
-            if (screen_aspect > scene_aspect) vis_w = ortho_h_ * screen_aspect;
-            else vis_h = ortho_w_ / screen_aspect;
-        } else if (fit_ != Fit::Stretch) {
-            if (screen_aspect > scene_aspect) vis_h = ortho_w_ / screen_aspect;
-            else vis_w = ortho_h_ * screen_aspect;
-        }
-        vis_w /= std::max(0.01f, cam_zoom_);
-        vis_h /= std::max(0.01f, cam_zoom_);
-
-        glm::vec2 shake_off(0.0f);
-        if (shake_enabled_ && shake_amp_ > 0.0f) {
-            float t = static_cast<float>(time_sec_) * shake_speed_;
-            shake_off.x = std::sin(t * 1.3f) * shake_amp_ * ortho_w_ * 0.01f;
-            shake_off.y = std::cos(t * 1.7f) * shake_amp_ * ortho_h_ * 0.01f;
-        }
-
-        proj = glm::ortho(-vis_w * 0.5f, vis_w * 0.5f, -vis_h * 0.5f, vis_h * 0.5f, -10000.0f, 10000.0f);
+        const glm::vec2 vis = view_size(screen_aspect), off = shake();
+        proj = glm::ortho(-vis.x * 0.5f, vis.x * 0.5f, -vis.y * 0.5f, vis.y * 0.5f, -10000.0f, 10000.0f);
         view = glm::translate(glm::mat4(1.0f),
-                              glm::vec3(-ortho_w_ * 0.5f + shake_off.x, -ortho_h_ * 0.5f + shake_off.y, 0.0f));
+                              glm::vec3(-ortho_w_ * 0.5f + off.x, -ortho_h_ * 0.5f + off.y, 0.0f));
     } else {
         proj = glm::perspective(glm::radians(cam_fov_), screen_aspect, cam_near_, cam_far_);
         view = glm::lookAt(cam_eye_, cam_center_, cam_up_);
@@ -1129,7 +1516,8 @@ void Scene::render_scene(int fb_w, int fb_h) {
     }
 
     // Draw objects in scene order
-    for (auto& obj : objects_) {
+    for (auto& o : objects_) {
+        auto& obj = *o;
         if (!shown(obj)) continue;
 
         if (obj.kind == SceneObject::Kind::Image) {
@@ -1150,15 +1538,14 @@ void Scene::render_scene(int fb_w, int fb_h) {
 }
 
 bool Scene::shown(const SceneObject& obj) const {
-    for (const SceneObject* o = &obj;; o = &objects_[static_cast<size_t>(o->parent)]) {
+    for (const SceneObject* o = &obj; o; o = o->parent)
         if (!o->visible) return false;
-        if (o->parent < 0) return true;
-    }
+    return true;
 }
 
 glm::mat4 Scene::world_matrix(const SceneObject& obj) const {
     const glm::mat4 own = glm::translate(glm::mat4(1.0f), obj.origin) * make_euler_xyz(obj.angles) * glm::scale(glm::mat4(1.0f), obj.scale);
-    return obj.parent < 0 ? own : world_matrix(objects_[static_cast<size_t>(obj.parent)]) * own;
+    return obj.parent ? world_matrix(*obj.parent) * own : own;
 }
 
 glm::mat4 Scene::placed(const SceneObject& obj) const {
@@ -1166,7 +1553,7 @@ glm::mat4 Scene::placed(const SceneObject& obj) const {
     if (parallax_enabled_) {
         // What is inside another moves along with it
         const SceneObject* top = &obj;
-        while (top->parent >= 0) top = &objects_[static_cast<size_t>(top->parent)];
+        while (top->parent) top = top->parent;
         const glm::vec2 k = smooth_cursor_ * glm::vec2(ortho_w_, ortho_h_) * 0.15f * parallax_amount_ * parallax_mouse_inf_ * top->parallax_depth;
         m[3].x += k.x;
         m[3].y += k.y;
@@ -1174,8 +1561,8 @@ glm::mat4 Scene::placed(const SceneObject& obj) const {
     return m;
 }
 
-Scene::Target& Scene::target(int w, int h, GLint format, int slot, int owner, bool repeat) {
-    Target& t = targets_[{w, h, format, slot, owner}];
+Scene::Pooled& Scene::target(int w, int h, GLint format, int slot, int owner, bool repeat) {
+    Pooled& t = targets_[{w, h, format, slot, owner}];
     if (!t.fbo) {
         t.w = w;
         t.h = h;
@@ -1235,10 +1622,10 @@ void Scene::set_common_uniforms(const CompiledShader& sh, const std::map<std::st
 // pixels it is drawn with
 GLuint Scene::run_effects(SceneObject& obj, GLuint picture, bool raw, int w, int h, const glm::vec2& view_size, const glm::mat4& model, int fb_w, int fb_h) {
     const Texture* t0 = obj.textures.empty() ? nullptr : obj.textures[0];
-    Target* pair[2] = {&target(w, h, GL_RGBA8, -1, 0), &target(w, h, GL_RGBA8, -2, 0)};
+    Pooled* pair[2] = {&target(w, h, GL_RGBA8, -1, 0), &target(w, h, GL_RGBA8, -2, 0)};
     int next = picture == pair[0]->tex ? 1 : 0;
 
-    struct Named { Target* t; glm::vec2 size; };
+    struct Named { Pooled* t; glm::vec2 size; };
     for (size_t fi = 0; fi < obj.effects.size(); ++fi) {
         const ImageEffect& fx = obj.effects[fi];
         if (!fx.visible) continue;
@@ -1253,7 +1640,7 @@ GLuint Scene::run_effects(SceneObject& obj, GLuint picture, bool raw, int w, int
             };
             const glm::vec2 px = glm::max(glm::vec2(1.0f), glm::floor(scaled(glm::vec2(w, h))));
             // One that keeps its picture from frame to frame is this layer's alone
-            const int owner = b.unique ? (static_cast<int>(&obj - objects_.data()) + 1) * 64 + static_cast<int>(fi) : 0;
+            const int owner = b.unique ? obj.handle * 64 + static_cast<int>(fi) : 0;
             named[b.name] = {&target(static_cast<int>(px.x), static_cast<int>(px.y), buffer_format(b.format), static_cast<int>(bi) + (b.repeat ? 64 : 0), owner, b.repeat),
                              glm::max(glm::vec2(1.0f), scaled(view_size))};
         }
@@ -1277,7 +1664,7 @@ GLuint Scene::run_effects(SceneObject& obj, GLuint picture, bool raw, int w, int
             }
             if (!pass.shader) continue;
 
-            Target* dst = to != named.end() ? to->second.t : pair[next];
+            Pooled* dst = to != named.end() ? to->second.t : pair[next];
             glBindFramebuffer(GL_FRAMEBUFFER, dst->fbo);
             glViewport(0, 0, dst->w, dst->h);
             glDisable(GL_BLEND);
@@ -1346,16 +1733,7 @@ void Scene::draw_material(SceneObject& obj, GLuint picture, const glm::vec2& hal
 
     // Spritesheet UV transform for animated image layers
     if (obj.animated_sprite && t0 && !t0->frames.empty()) {
-        float total_dur = 0.0f;
-        for (const auto& fr : t0->frames) total_dur += std::max(0.01f, fr.frametime);
-        float tmod = std::fmod(obj.sprite_time, std::max(0.01f, total_dur));
-        size_t fi = 0;
-        float acc = 0.0f;
-        for (size_t i = 0; i < t0->frames.size(); ++i) {
-            acc += std::max(0.01f, t0->frames[i].frametime);
-            if (tmod < acc) { fi = i; break; }
-        }
-        const auto& fr = t0->frames[fi];
+        const auto& fr = t0->frames[sprite_frame(obj)];
         float tw = static_cast<float>(std::max(1, t0->tex_width));
         float th = static_cast<float>(std::max(1, t0->tex_height));
         sh.set_vec2("g_Texture0Translation", glm::vec2(fr.x / tw, fr.y / th));
@@ -1382,7 +1760,7 @@ void Scene::draw_material(SceneObject& obj, GLuint picture, const glm::vec2& hal
     }
 
     if (obj.puppet) {
-        const auto& bones = obj.puppet->pose(obj.puppet_layers, time_sec_);
+        const auto& bones = obj.puppet->pose();
         if (GLint l = sh.loc("g_Bones[0]"); l >= 0)
             glUniformMatrix4x3fv(l, static_cast<GLsizei>(bones.size()), GL_FALSE, glm::value_ptr(bones[0]));
         obj.puppet->draw(uv_max);
@@ -1458,7 +1836,7 @@ void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm
         const bool own_shader = !obj.passthrough && !obj.puppet && obj.color_blend_mode == 0 && (!t0 || obj.animated_sprite);
         bool raw = true;
         if (obj.passthrough || own_shader || uv_max != glm::vec2(1.0f)) {
-            Target& t = target(w, h, GL_RGBA8, -1, 0);
+            Pooled& t = target(w, h, GL_RGBA8, -1, 0);
             glBindFramebuffer(GL_FRAMEBUFFER, t.fbo);
             glViewport(0, 0, w, h);
             glDisable(GL_BLEND);
@@ -1496,20 +1874,19 @@ void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm
 }
 
 void Scene::draw_text_object(SceneObject& obj, const glm::mat4& view, const glm::mat4& proj) {
-    if (obj.text_value != obj.rendered_text || obj.text_tex == 0) {
+    const std::string want = obj.text_value + '\x01' + obj.font + '\x01' + obj.halign + '\x01' + std::to_string(obj.point_size) + '\x01' +
+                             std::to_string(obj.text_max_width) + '\x01' + std::to_string(obj.text_max_rows);
+    if (want != obj.rendered_text || obj.text_tex == 0) {
         const TextStyle style{obj.font, obj.point_size, obj.halign, obj.text_max_width, obj.text_max_rows, obj.text_ellipsis};
         if (text_renderer_.render_to_texture(vfs_, obj.text_value, style, obj.text_tex, obj.text_tex_w, obj.text_tex_h)) {
-            obj.rendered_text = obj.text_value;
+            obj.rendered_text = want;
         }
     }
     if (!obj.text_tex) return;
 
     float w = static_cast<float>(obj.text_tex_w);
     float h = static_cast<float>(obj.text_tex_h);
-    // The origin is where the text starts, ends or has its middle
-    const glm::vec3 from(obj.halign == "left" ? w * 0.5f : obj.halign == "right" ? -w * 0.5f : 0.0f,
-                         obj.valign == "top" ? -h * 0.5f : obj.valign == "bottom" ? h * 0.5f : 0.0f, 0.0f);
-    glm::mat4 model = placed(obj) * glm::translate(glm::mat4(1.0f), from) * glm::scale(glm::mat4(1.0f), glm::vec3(w, h, 1.0f));
+    glm::mat4 model = placed(obj) * glm::translate(glm::mat4(1.0f), glm::vec3(text_middle(obj), 0.0f)) * glm::scale(glm::mat4(1.0f), glm::vec3(w, h, 1.0f));
     glm::mat4 mvp = proj * view * model;
 
     glEnable(GL_BLEND);
