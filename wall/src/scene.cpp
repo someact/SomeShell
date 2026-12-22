@@ -74,18 +74,26 @@ std::string to_lower_str(std::string s) {
     return s;
 }
 
-void create_fbo_target(GLuint& fbo, GLuint& tex, int w, int h) {
+void create_fbo_target(GLuint& fbo, GLuint& tex, int w, int h, GLint format = GL_RGBA8, bool repeat = false) {
     if (!tex) glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, format, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 
     if (!fbo) glGenFramebuffers(1, &fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+}
+
+GLint buffer_format(const std::string& f) {
+    static const std::map<std::string, GLint> kFormats = {
+        {"r8", GL_R8}, {"rg88", GL_RG8}, {"r16f", GL_R16F}, {"rg1616f", GL_RG16F}, {"r32f", GL_R32F}, {"rg3232f", GL_RG32F},
+        {"rgba16161616f", GL_RGBA16F}, {"rgba32323232f", GL_RGBA32F}, {"rgb101111f", GL_R11F_G11F_B10F}, {"rgba1010102", GL_RGB10_A2}};
+    auto it = kFormats.find(f);
+    return it == kFormats.end() ? GL_RGBA8 : it->second;
 }
 
 glm::mat4 make_euler_xyz(const glm::vec3& angles) {
@@ -105,12 +113,12 @@ SceneObject::~SceneObject() {
     }
 }
 
-void Scene::free_big_fx() {
-    for (auto& [size, t] : big_fx_) {
-        glDeleteFramebuffers(2, t.fbo);
-        glDeleteTextures(2, t.tex);
+void Scene::free_targets() {
+    for (auto& [key, t] : targets_) {
+        glDeleteFramebuffers(1, &t.fbo);
+        glDeleteTextures(1, &t.tex);
     }
-    big_fx_.clear();
+    targets_.clear();
 }
 
 Scene::~Scene() {
@@ -121,6 +129,7 @@ Scene::~Scene() {
     if (blit_prog_) glDeleteProgram(blit_prog_);
     if (cover_prog_) glDeleteProgram(cover_prog_);
     if (text_prog_) glDeleteProgram(text_prog_);
+    if (grab_prog_) glDeleteProgram(grab_prog_);
     if (bloom_extract_prog_) glDeleteProgram(bloom_extract_prog_);
     if (bloom_blur_prog_) glDeleteProgram(bloom_blur_prog_);
     if (bloom_add_prog_) glDeleteProgram(bloom_add_prog_);
@@ -129,8 +138,6 @@ Scene::~Scene() {
     if (copy_fbo_) glDeleteFramebuffers(1, &copy_fbo_);
     if (copy_tex_) glDeleteTextures(1, &copy_tex_);
     for (int i = 0; i < 2; ++i) {
-        if (fx_fbo_[i]) glDeleteFramebuffers(1, &fx_fbo_[i]);
-        if (fx_tex_[i]) glDeleteTextures(1, &fx_tex_[i]);
         if (bloom_fbo_[i]) glDeleteFramebuffers(1, &bloom_fbo_[i]);
         if (bloom_tex_[i]) glDeleteTextures(1, &bloom_tex_[i]);
     }
@@ -143,7 +150,8 @@ void Scene::set_assets_dir(const fs::path& assets_dir) {
 
 void Scene::unload() {
     objects_.clear();
-    free_big_fx();
+    free_targets();
+    text_renderer_.clear();
     direct_video_.reset();
     direct_image_ = nullptr;
     if (shader_cache_) shader_cache_->clear();
@@ -411,13 +419,14 @@ bool Scene::load_scene(const Json& /*proj_json*/, const std::string& scene_file)
 
         SceneObject obj;
         obj.id = oj["id"].as_int(0);
+        obj.parent_id = oj["parent"].as_int(0);
         obj.name = oj["name"].as_string();
 
         obj.visible_bind = parse_binding(oj["visible"]);
         obj.visible = oj.has("visible") ? resolve_binding(obj.visible_bind).as_bool(true) : true;
 
-        obj.origin = oj["origin"].as_vec3(glm::vec3(0.0f));
-        obj.angles = oj["angles"].as_vec3(glm::vec3(0.0f));
+        obj.origin = resolve_binding(parse_binding(oj["origin"])).as_vec3(glm::vec3(0.0f));
+        obj.angles = resolve_binding(parse_binding(oj["angles"])).as_vec3(glm::vec3(0.0f));
         obj.size = oj["size"].as_vec2(glm::vec2(0.0f));
         obj.parallax_depth = oj["parallaxDepth"].as_vec2(glm::vec2(0.0f));
         obj.alignment = oj["alignment"].as_string("center");
@@ -463,6 +472,9 @@ bool Scene::load_scene(const Json& /*proj_json*/, const std::string& scene_file)
             obj.font = oj["font"].as_string("systemfont_consolas");
             obj.point_size = oj["pointsize"].as_float(32.0f);
             obj.halign = oj["horizontalalign"].as_string("center");
+            if (oj["limitwidth"].as_bool(false)) obj.text_max_width = static_cast<int>(oj["maxwidth"].as_float(0.0f));
+            if (oj["limitrows"].as_bool(false)) obj.text_max_rows = oj["maxrows"].as_int(0);
+            obj.text_ellipsis = oj["limituseellipsis"].as_bool(false);
             obj.valign = oj["verticalalign"].as_string("center");
             const auto& tj = oj["text"];
             if (tj.is_string()) {
@@ -477,9 +489,14 @@ bool Scene::load_scene(const Json& /*proj_json*/, const std::string& scene_file)
             objects_.push_back(std::move(obj));
         } else if (oj.has("image") && oj["image"].is_string() && !oj["image"].as_string().empty()) {
             obj.kind = SceneObject::Kind::Image;
+            // One that cannot be drawn may still hold others
+            auto leave_out = [&] {
+                obj.kind = SceneObject::Kind::Group;
+                objects_.push_back(std::move(obj));
+            };
             std::string model_path = oj["image"].as_string();
             auto mtxt = vfs_.read_text(model_path);
-            if (!mtxt) continue;
+            if (!mtxt) { leave_out(); continue; }
             Json model_j = Json::parse(*mtxt);
             if (model_j["fullscreen"].as_bool(false)) obj.fullscreen = true;
             obj.passthrough = model_j["passthrough"].as_bool(false);
@@ -487,10 +504,10 @@ bool Scene::load_scene(const Json& /*proj_json*/, const std::string& scene_file)
 
             std::string mat_path = model_j["material"].as_string();
             auto mat_txt = vfs_.read_text(mat_path);
-            if (!mat_txt) continue;
+            if (!mat_txt) { leave_out(); continue; }
             Json mat_j = Json::parse(*mat_txt);
             const auto& passes = mat_j["passes"].as_array();
-            if (passes.empty()) continue;
+            if (passes.empty()) { leave_out(); continue; }
 
             const auto& pass0 = passes[0];
             std::string shader_name = pass0["shader"].as_string("genericimage4");
@@ -556,6 +573,7 @@ bool Scene::load_scene(const Json& /*proj_json*/, const std::string& scene_file)
                     // Its picture is only the cut parts side by side: nothing
                     // is better than that
                     std::cerr << "[scene] left out: " << obj.name << "\n";
+                    leave_out();
                     continue;
                 }
             }
@@ -567,6 +585,7 @@ bool Scene::load_scene(const Json& /*proj_json*/, const std::string& scene_file)
             obj.shader = shader_cache_->get(shader_name, combos, bound);
             if (!obj.shader) {
                 ++no_shader;
+                leave_out();
                 continue;
             }
 
@@ -588,16 +607,41 @@ bool Scene::load_scene(const Json& /*proj_json*/, const std::string& scene_file)
                 const auto& def_passes = fx_def["passes"].as_array();
                 const auto& ov_passes = fxj["passes"].as_array();
 
+                for (const auto& fj : fx_def["fbos"].as_array()) {
+                    EffectBuffer buf;
+                    buf.name = fj["name"].as_string();
+                    buf.format = fj["format"].as_string("rgba_backbuffer");
+                    buf.scale = std::max(0.01f, fj["scale"].as_float(1.0f));
+                    buf.width = fj["width"].as_int(0);
+                    buf.height = fj["height"].as_int(0);
+                    buf.fit = fj["fit"].as_int(0);
+                    buf.unique = fj["unique"].as_bool(false);
+                    buf.repeat = fj["uvs"].as_string() == "repeat";
+                    fx.buffers.push_back(std::move(buf));
+                }
+
+                bool whole = true;
                 for (size_t pi = 0; pi < def_passes.size(); ++pi) {
+                    EffectPass ep;
+                    ep.target = def_passes[pi]["target"].as_string();
+                    if (def_passes[pi].has("command")) {
+                        ep.command = def_passes[pi]["command"].as_string();
+                        ep.source = def_passes[pi]["source"].as_string();
+                        fx.passes.push_back(std::move(ep));
+                        continue;
+                    }
+                    for (const auto& bj : def_passes[pi]["bind"].as_array()) {
+                        const int slot = bj["index"].as_int(0);
+                        if (slot >= 0 && slot < 8) ep.binds[slot] = bj["name"].as_string();
+                    }
                     std::string pmat_path = def_passes[pi]["material"].as_string();
                     auto pm_txt = vfs_.read_text(pmat_path);
-                    if (!pm_txt) continue;
+                    if (!pm_txt) { whole = false; break; }
                     Json pm_j = Json::parse(*pm_txt);
                     const auto& pm_passes = pm_j["passes"].as_array();
-                    if (pm_passes.empty()) continue;
+                    if (pm_passes.empty()) { whole = false; break; }
 
                     const auto& base_p = pm_passes[0];
-                    EffectPass ep;
                     std::string pshader = base_p["shader"].as_string();
                     ep.blending = base_p["blending"].as_string("normal");
 
@@ -626,36 +670,68 @@ bool Scene::load_scene(const Json& /*proj_json*/, const std::string& scene_file)
                         }
                     }
 
+                    if (tex_names.size() > 8) tex_names.resize(8);
                     ep.textures.resize(tex_names.size(), nullptr);
-                    ep.slot_is_fb.resize(tex_names.size(), false);
                     for (size_t ti = 0; ti < tex_names.size(); ++ti) {
-                        if (tex_names[ti] == "_rt_FullFrameBuffer") {
-                            ep.slot_is_fb[ti] = true;
-                        } else if (!tex_names[ti].empty()) {
-                            ep.textures[ti] = tex_cache_->load(tex_names[ti]);
-                        }
+                        if (tex_names[ti].empty()) continue;
+                        const bool own = std::any_of(fx.buffers.begin(), fx.buffers.end(), [&](const auto& f) { return f.name == tex_names[ti]; });
+                        if (own || tex_names[ti].rfind("_rt_", 0) == 0) ep.binds[static_cast<int>(ti)] = tex_names[ti];
+                        else ep.textures[ti] = tex_cache_->load(tex_names[ti]);
                     }
 
                     std::set<int> bound;
                     for (size_t ti = 0; ti < ep.textures.size(); ++ti) {
-                        if (ep.textures[ti] || ep.slot_is_fb[ti]) bound.insert(static_cast<int>(ti));
+                        if (ep.textures[ti]) bound.insert(static_cast<int>(ti));
                     }
+                    for (const auto& [slot, name] : ep.binds) bound.insert(slot);
                     ep.shader = shader_cache_->get(pshader, pcombos, bound);
-                    if (ep.shader) fx.passes.push_back(std::move(ep));
+                    if (!ep.shader) { whole = false; break; }
+                    // What the shader names for the slots nothing fills
+                    for (const auto& [slot, name] : ep.shader->default_textures) {
+                        if (slot <= 0 || slot >= 8 || bound.count(slot) || name.empty()) continue;
+                        if (ep.shader->loc("g_Texture" + std::to_string(slot)) < 0) continue;
+                        if (name.rfind("_rt_", 0) == 0) { ep.binds[slot] = name; continue; }
+                        if (ep.textures.size() <= static_cast<size_t>(slot)) ep.textures.resize(static_cast<size_t>(slot) + 1, nullptr);
+                        ep.textures[static_cast<size_t>(slot)] = tex_cache_->load(name);
+                    }
+                    fx.passes.push_back(std::move(ep));
+                }
+                // Half an effect draws nonsense
+                if (!whole) {
+                    std::cerr << "[scene] effect left out: " << fx_file << " on " << obj.name << "\n";
+                    continue;
                 }
 
                 if (!fx.passes.empty()) obj.effects.push_back(std::move(fx));
             }
 
             objects_.push_back(std::move(obj));
+        } else {
+            // Only holds others (and, for now, models, lights and sounds)
+            obj.kind = SceneObject::Kind::Group;
+            objects_.push_back(std::move(obj));
         }
     }
+
+    // Who is inside whom
+    std::map<int, int> by_id;
+    for (size_t i = 0; i < objects_.size(); ++i) by_id[objects_[i].id] = static_cast<int>(i);
+    for (auto& obj : objects_) {
+        if (auto it = by_id.find(obj.parent_id); obj.parent_id != 0 && it != by_id.end()) obj.parent = it->second;
+    }
+    for (auto& obj : objects_) {
+        size_t steps = 0;
+        for (int p = obj.parent; p >= 0; p = objects_[static_cast<size_t>(p)].parent) {
+            if (++steps > objects_.size()) { obj.parent = -1; break; } // in a circle
+        }
+    }
+    const bool drawn = std::any_of(objects_.begin(), objects_.end(), [](const auto& o) { return o.kind != SceneObject::Kind::Group; });
 
     // A scene that would draw only part of itself (or nothing) is a failed
     // load, so the previous wallpaper comes back instead of a bare clear color
     if (no_shader > 0 && assets_dir_.empty()) {
         error_ = "needs Wallpaper Engine's assets folder";
-    } else if (objects_.empty() && listed > 0) {
+    } else if (!drawn && listed > 0) {
         error_ = "nothing in it could be drawn";
     }
     if (!error_.empty()) {
@@ -761,6 +837,29 @@ void main() {
 }
 )GLSL";
 
+    // What is behind a layer, as that layer's picture (its top in row 0)
+    static const char* kGrabVS = R"GLSL(
+#version 330 core
+in vec3 a_Position;
+in vec2 a_TexCoord;
+out vec3 v_screen;
+uniform mat4 u_mvp;
+void main() {
+    gl_Position = vec4(a_TexCoord * 2.0 - 1.0, 0.0, 1.0);
+    v_screen = (u_mvp * vec4(a_Position, 1.0)).xyw;
+}
+)GLSL";
+
+    static const char* kGrabFS = R"GLSL(
+#version 330 core
+in vec3 v_screen;
+out vec4 fragColor;
+uniform sampler2D u_tex;
+void main() {
+    fragColor = texture(u_tex, v_screen.xy / v_screen.z * 0.5 + 0.5);
+}
+)GLSL";
+
     static const char* kBloomExtractFS = R"GLSL(
 #version 330 core
 in vec2 v_uv;
@@ -810,6 +909,7 @@ void main() {
     blit_prog_ = link_glsl(kFullVS, kBlitFS);
     cover_prog_ = link_glsl(kFullVS, kCoverFS);
     text_prog_ = link_glsl(kTextVS, kTextFS);
+    grab_prog_ = link_glsl(kGrabVS, kGrabFS);
     bloom_extract_prog_ = link_glsl(kFullVS, kBloomExtractFS);
     bloom_blur_prog_ = link_glsl(kFullVS, kBloomBlurFS);
     bloom_add_prog_ = link_glsl(kFullVS, kBloomAddFS);
@@ -821,8 +921,6 @@ void Scene::ensure_fbos(int w, int h) {
     fbo_h_ = h;
     create_fbo_target(main_fbo_, main_tex_, w, h);
     create_fbo_target(copy_fbo_, copy_tex_, w, h);
-    create_fbo_target(fx_fbo_[0], fx_tex_[0], w, h);
-    create_fbo_target(fx_fbo_[1], fx_tex_[1], w, h);
     int bw = std::max(1, w / 4);
     int bh = std::max(1, h / 4);
     create_fbo_target(bloom_fbo_[0], bloom_tex_[0], bw, bh);
@@ -852,6 +950,7 @@ bool Scene::update(float dt) {
     if (paused_ || mode_ == Mode::None) return false;
     dt = std::clamp(dt, 0.0f, 0.1f) * speed_;
     time_sec_ += dt;
+    frame_dt_ = dt;
 
     if (mode_ == Mode::Video) {
         return direct_video_ && direct_video_->update_gl();
@@ -870,15 +969,20 @@ bool Scene::update(float dt) {
     glm::vec3 cursor_world(raw_cursor_.x * ortho_w_, (1.0f - raw_cursor_.y) * ortho_h_, 0.0f);
 
     for (auto& obj : objects_) {
-        if (!obj.visible) continue;
+        if (!shown(obj)) continue;
 
         if (obj.kind == SceneObject::Kind::Image && obj.animated_sprite) {
             obj.sprite_time += dt;
         } else if (obj.kind == SceneObject::Kind::Particle && obj.particle_sys) {
             // Convert world cursor to particle local space
-            glm::vec3 local_cursor = cursor_world - obj.origin;
-            if (std::abs(obj.scale.x) > 1e-4f) local_cursor.x /= obj.scale.x;
-            if (std::abs(obj.scale.y) > 1e-4f) local_cursor.y /= obj.scale.y;
+            const glm::mat4 world = world_matrix(obj);
+            glm::vec3 local_cursor = cursor_world - glm::vec3(world[3]);
+            const glm::mat2 flat(world);
+            if (std::abs(glm::determinant(flat)) > 1e-8f) {
+                const glm::vec2 l = glm::inverse(flat) * glm::vec2(local_cursor);
+                local_cursor.x = l.x;
+                local_cursor.y = l.y;
+            }
             obj.particle_sys->update(dt, local_cursor);
         } else if (obj.kind == SceneObject::Kind::Text && obj.text_script && obj.text_script->valid()) {
             obj.text_value = obj.text_script->update_string(obj.text_value, dt, time_sec_);
@@ -966,14 +1070,14 @@ void Scene::render_video_or_image(int fb_w, int fb_h, GLuint tex_id, int tex_w, 
 void Scene::render_scene(int fb_w, int fb_h) {
     ensure_fbos(fb_w, fb_h);
 
-    // Sizes nothing asked for in a while (another monitor or scale, a layer
+    // Buffers nothing asked for in a while (another monitor or scale, a layer
     // turned off) are given back
     ++frame_;
-    for (auto it = big_fx_.begin(); it != big_fx_.end();) {
+    for (auto it = targets_.begin(); it != targets_.end();) {
         if (frame_ - it->second.used < 600) { ++it; continue; }
-        glDeleteFramebuffers(2, it->second.fbo);
-        glDeleteTextures(2, it->second.tex);
-        it = big_fx_.erase(it);
+        glDeleteFramebuffers(1, &it->second.fbo);
+        glDeleteTextures(1, &it->second.tex);
+        it = targets_.erase(it);
     }
 
     glBindFramebuffer(GL_FRAMEBUFFER, main_fbo_);
@@ -1026,19 +1130,12 @@ void Scene::render_scene(int fb_w, int fb_h) {
 
     // Draw objects in scene order
     for (auto& obj : objects_) {
-        if (!obj.visible) continue;
+        if (!shown(obj)) continue;
 
         if (obj.kind == SceneObject::Kind::Image) {
             draw_image_object(obj, view, proj, fb_w, fb_h);
         } else if (obj.kind == SceneObject::Kind::Particle && obj.particle_sys) {
-            glm::vec3 pos = obj.origin;
-            if (parallax_enabled_) {
-                pos.x += smooth_cursor_.x * ortho_w_ * 0.15f * parallax_amount_ * parallax_mouse_inf_ * obj.parallax_depth.x;
-                pos.y += smooth_cursor_.y * ortho_h_ * 0.15f * parallax_amount_ * parallax_mouse_inf_ * obj.parallax_depth.y;
-            }
-            glm::mat4 model = glm::translate(glm::mat4(1.0f), pos)
-                            * make_euler_xyz(obj.angles)
-                            * glm::scale(glm::mat4(1.0f), obj.scale);
+            const glm::mat4 model = placed(obj);
             obj.particle_sys->render(model, view, proj, eye_pos, static_cast<float>(time_sec_), obj.alpha);
         } else if (obj.kind == SceneObject::Kind::Text) {
             draw_text_object(obj, view, proj);
@@ -1052,285 +1149,200 @@ void Scene::render_scene(int fb_w, int fb_h) {
     }
 }
 
-void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm::mat4& proj, int fb_w, int fb_h) {
-    if (!obj.shader) return;
-
-    // Check if object has active multi-pass effects
-    bool has_fx = false;
-    for (const auto& fx : obj.effects) {
-        if (fx.visible && !fx.passes.empty()) { has_fx = true; break; }
+bool Scene::shown(const SceneObject& obj) const {
+    for (const SceneObject* o = &obj;; o = &objects_[static_cast<size_t>(o->parent)]) {
+        if (!o->visible) return false;
+        if (o->parent < 0) return true;
     }
-    // What is behind it, put through its effects: without any it changes
-    // nothing. Only the fullscreen kind is drawn so far
-    if (obj.passthrough && (!has_fx || !obj.fullscreen)) return;
+}
 
-    // Copy current framebuffer when shader uses BLENDMODE or copybackground
-    if (obj.color_blend_mode > 0 || obj.copy_background) {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, main_fbo_);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, copy_fbo_);
-        glBlitFramebuffer(0, 0, fb_w, fb_h, 0, 0, fb_w, fb_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        glBindFramebuffer(GL_FRAMEBUFFER, main_fbo_);
-    }
+glm::mat4 Scene::world_matrix(const SceneObject& obj) const {
+    const glm::mat4 own = glm::translate(glm::mat4(1.0f), obj.origin) * make_euler_xyz(obj.angles) * glm::scale(glm::mat4(1.0f), obj.scale);
+    return obj.parent < 0 ? own : world_matrix(objects_[static_cast<size_t>(obj.parent)]) * own;
+}
 
-    // If fullscreen with effects & copybackground (like filmgrain), start from copy_tex_!
-    if (obj.fullscreen && has_fx && obj.copy_background) {
-        GLuint src_tex = copy_tex_;
-        int dst_idx = 0;
-        for (const auto& fx : obj.effects) {
-            if (!fx.visible) continue;
-            for (const auto& pass : fx.passes) {
-                if (!pass.shader) continue;
-                glBindFramebuffer(GL_FRAMEBUFFER, fx_fbo_[dst_idx]);
-                glViewport(0, 0, fb_w, fb_h);
-                glDisable(GL_BLEND);
-                glUseProgram(pass.shader->program);
-
-                // Identity fullscreen quad
-                glm::mat4 mvp = glm::ortho(-0.5f, 0.5f, -0.5f, 0.5f, -1.0f, 1.0f);
-                pass.shader->set_mat4("g_ModelViewProjectionMatrix", mvp);
-                pass.shader->set_float("g_Time", static_cast<float>(time_sec_));
-                pass.shader->set_vec3("g_Screen", glm::vec3(fb_w, fb_h, static_cast<float>(fb_w) / fb_h));
-                pass.shader->set_vec4("g_Texture0Resolution", glm::vec4(fb_w, fb_h, fb_w, fb_h));
-                pass.shader->set_vec4("g_Texture0Rotation", glm::vec4(1, 0, 0, 1));
-                pass.shader->set_vec2("g_Texture0Translation", glm::vec2(0, 0));
-
-                for (const auto& [un, um] : pass.shader->uniforms) {
-                    if (!um.default_val.is_null() && um.type != "sampler2D") {
-                        pass.shader->apply_json_uniform(un, um.default_val);
-                    }
-                }
-                for (const auto& [mk, val] : pass.constants) {
-                    auto it = pass.shader->material_to_uniform.find(to_lower_str(mk));
-                    if (it != pass.shader->material_to_uniform.end()) {
-                        pass.shader->apply_json_uniform(it->second, val);
-                    }
-                }
-
-                // Bind slot 0 = src_tex (note: flip UV Y for FBO texture)
-                glActiveTexture(GL_TEXTURE0);
-                glBindTexture(GL_TEXTURE_2D, src_tex);
-                pass.shader->set_int("g_Texture0", 0);
-
-                for (size_t ti = 1; ti < pass.textures.size(); ++ti) {
-                    glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(ti));
-                    GLuint tid = tex_cache_->white()->gl_id();
-                    int tw = 1, th = 1, iw = 1, ih = 1;
-                    if (pass.slot_is_fb[ti]) {
-                        tid = copy_tex_;
-                        tw = iw = fb_w; th = ih = fb_h;
-                    } else if (pass.textures[ti]) {
-                        tid = pass.textures[ti]->gl_id();
-                        tw = pass.textures[ti]->tex_width; th = pass.textures[ti]->tex_height;
-                        iw = pass.textures[ti]->img_width; ih = pass.textures[ti]->img_height;
-                    }
-                    glBindTexture(GL_TEXTURE_2D, tid);
-                    std::string sname = "g_Texture" + std::to_string(ti);
-                    pass.shader->set_int(sname, static_cast<int>(ti));
-                    pass.shader->set_vec4(sname + "Resolution", glm::vec4(tw, th, iw, ih));
-                }
-
-                // Fullscreen quad with FBO UVs (bottom-left 0,0 -> top-right 1,1)
-                const float fbo_verts[] = {
-                    -0.5f,  0.5f, 0.0f, 0.0f, 1.0f,
-                     0.5f,  0.5f, 0.0f, 1.0f, 1.0f,
-                     0.5f, -0.5f, 0.0f, 1.0f, 0.0f,
-                    -0.5f,  0.5f, 0.0f, 0.0f, 1.0f,
-                     0.5f, -0.5f, 0.0f, 1.0f, 0.0f,
-                    -0.5f, -0.5f, 0.0f, 0.0f, 0.0f,
-                };
-                glBindBuffer(GL_ARRAY_BUFFER, quad_vbo_);
-                glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(fbo_verts), fbo_verts);
-                glBindVertexArray(quad_vao_);
-                glDrawArrays(GL_TRIANGLES, 0, 6);
-                glBindVertexArray(0);
-
-                src_tex = fx_tex_[dst_idx];
-                dst_idx = 1 - dst_idx;
-            }
-        }
-        // Copy result back into main_fbo_
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, fx_fbo_[1 - dst_idx]);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, main_fbo_);
-        glBlitFramebuffer(0, 0, fb_w, fb_h, 0, 0, fb_w, fb_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        glBindFramebuffer(GL_FRAMEBUFFER, main_fbo_);
-        return;
-    }
-
-    // Normal image object rendering
-    glm::vec3 pos = obj.origin;
+glm::mat4 Scene::placed(const SceneObject& obj) const {
+    glm::mat4 m = world_matrix(obj);
     if (parallax_enabled_) {
-        pos.x += smooth_cursor_.x * ortho_w_ * 0.15f * parallax_amount_ * parallax_mouse_inf_ * obj.parallax_depth.x;
-        pos.y += smooth_cursor_.y * ortho_h_ * 0.15f * parallax_amount_ * parallax_mouse_inf_ * obj.parallax_depth.y;
+        // What is inside another moves along with it
+        const SceneObject* top = &obj;
+        while (top->parent >= 0) top = &objects_[static_cast<size_t>(top->parent)];
+        const glm::vec2 k = smooth_cursor_ * glm::vec2(ortho_w_, ortho_h_) * 0.15f * parallax_amount_ * parallax_mouse_inf_ * top->parallax_depth;
+        m[3].x += k.x;
+        m[3].y += k.y;
     }
+    return m;
+}
 
-    glm::vec2 sz = obj.size;
-    if (obj.fullscreen) {
-        pos = glm::vec3(ortho_w_ * 0.5f, ortho_h_ * 0.5f, 0.0f);
-        sz = glm::vec2(ortho_w_, ortho_h_);
+Scene::Target& Scene::target(int w, int h, GLint format, int slot, int owner, bool repeat) {
+    Target& t = targets_[{w, h, format, slot, owner}];
+    if (!t.fbo) {
+        t.w = w;
+        t.h = h;
+        create_fbo_target(t.fbo, t.tex, w, h, format, repeat);
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
     }
+    t.used = frame_;
+    return t;
+}
 
-    glm::mat4 model = glm::translate(glm::mat4(1.0f), pos)
-                    * make_euler_xyz(obj.angles)
-                    // The corners are in pixels around the center, as a puppet's
-                    // mesh: shaders read a_Position as that
-                    * glm::scale(glm::mat4(1.0f), obj.scale);
-    glm::mat4 mvp = proj * view * model;
-
-    // Texture padding UV ratio (e.g. 411x326 inside 512x512 POT texture)
-    float u_max = 1.0f, v_max = 1.0f;
-    Texture* t0 = (!obj.textures.empty() && obj.textures[0]) ? obj.textures[0] : tex_cache_->white();
-    GLuint active_tex0 = t0 ? t0->gl_id() : 0;
-    bool active_tex0_is_fbo = false;
-
-    if (t0 && t0->tex_width > 0 && t0->tex_height > 0 && !obj.animated_sprite) {
-        u_max = static_cast<float>(t0->img_width) / static_cast<float>(t0->tex_width);
-        v_max = static_cast<float>(t0->img_height) / static_cast<float>(t0->tex_height);
-    }
-
-    // Run per-object multi-pass effects chain into fx_fbo_[0/1]
-    if (has_fx) {
-        GLuint src_tex = active_tex0;
-        bool src_is_fbo = false;
-        int dst_idx = 0;
-        const GLuint* fbo = fx_fbo_;
-        const GLuint* tex = fx_tex_;
-        int fx_w = fb_w, fx_h = fb_h;
-        if (t0 && is_ortho_ && !obj.fullscreen) {
-            // As many pixels as it takes on the screen, never more than it has
-            const float px = static_cast<float>(fb_h) / std::max(1.0f, ortho_h_) * std::max(1.0f, cam_zoom_);
-            const glm::vec2 shown = obj.puppet ? glm::vec2(t0->img_width, t0->img_height) : sz;
-            const int w = std::min(t0->img_width, static_cast<int>(std::ceil(shown.x * std::abs(obj.scale.x) * px)));
-            const int h = std::min(t0->img_height, static_cast<int>(std::ceil(shown.y * std::abs(obj.scale.y) * px)));
-            if (w > 0 && h > 0 && (w > fb_w + fb_w / 20 || h > fb_h + fb_h / 20)) {
-                auto& t = big_fx_[{w, h}];
-                if (!t.fbo[0]) {
-                    create_fbo_target(t.fbo[0], t.tex[0], w, h);
-                    create_fbo_target(t.fbo[1], t.tex[1], w, h);
-                }
-                t.used = frame_;
-                fbo = t.fbo;
-                tex = t.tex;
-                fx_w = w;
-                fx_h = h;
-            }
-        }
-        glm::mat4 fx_mvp = glm::ortho(-0.5f, 0.5f, -0.5f, 0.5f, -1.0f, 1.0f);
-
-        for (const auto& fx : obj.effects) {
-            if (!fx.visible) continue;
-            for (const auto& pass : fx.passes) {
-                if (!pass.shader) continue;
-                glBindFramebuffer(GL_FRAMEBUFFER, fbo[dst_idx]);
-                glViewport(0, 0, fx_w, fx_h);
-                glDisable(GL_BLEND);
-                glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-                glClear(GL_COLOR_BUFFER_BIT);
-                glUseProgram(pass.shader->program);
-
-                pass.shader->set_mat4("g_ModelViewProjectionMatrix", fx_mvp);
-                pass.shader->set_float("g_Time", static_cast<float>(time_sec_));
-                pass.shader->set_vec3("g_Screen", glm::vec3(fb_w, fb_h, static_cast<float>(fb_w) / fb_h));
-                pass.shader->set_vec4("g_Texture0Resolution",
-                                      glm::vec4(t0 ? t0->tex_width : fb_w, t0 ? t0->tex_height : fb_h,
-                                                t0 ? t0->img_width : fb_w, t0 ? t0->img_height : fb_h));
-                pass.shader->set_vec4("g_Texture0Rotation", glm::vec4(1, 0, 0, 1));
-                pass.shader->set_vec2("g_Texture0Translation", glm::vec2(0, 0));
-
-                for (const auto& [un, um] : pass.shader->uniforms) {
-                    if (!um.default_val.is_null() && um.type != "sampler2D") {
-                        pass.shader->apply_json_uniform(un, um.default_val);
-                    }
-                }
-                for (const auto& [mk, val] : pass.constants) {
-                    auto it = pass.shader->material_to_uniform.find(to_lower_str(mk));
-                    if (it != pass.shader->material_to_uniform.end()) {
-                        pass.shader->apply_json_uniform(it->second, val);
-                    }
-                }
-
-                glActiveTexture(GL_TEXTURE0);
-                glBindTexture(GL_TEXTURE_2D, src_tex);
-                pass.shader->set_int("g_Texture0", 0);
-
-                for (size_t ti = 1; ti < pass.textures.size(); ++ti) {
-                    glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(ti));
-                    GLuint tid = tex_cache_->white()->gl_id();
-                    int tw = 1, th = 1, iw = 1, ih = 1;
-                    if (pass.slot_is_fb[ti]) {
-                        tid = copy_tex_;
-                        tw = iw = fb_w; th = ih = fb_h;
-                    } else if (pass.textures[ti]) {
-                        tid = pass.textures[ti]->gl_id();
-                        tw = pass.textures[ti]->tex_width; th = pass.textures[ti]->tex_height;
-                        iw = pass.textures[ti]->img_width; ih = pass.textures[ti]->img_height;
-                    }
-                    glBindTexture(GL_TEXTURE_2D, tid);
-                    std::string sname = "g_Texture" + std::to_string(ti);
-                    pass.shader->set_int(sname, static_cast<int>(ti));
-                    pass.shader->set_vec4(sname + "Resolution", glm::vec4(tw, th, iw, ih));
-                }
-
-                float v_top = src_is_fbo ? 1.0f : 0.0f;
-                float v_bot = src_is_fbo ? 0.0f : v_max;
-                float u_rgt = src_is_fbo ? 1.0f : u_max;
-                const float fx_verts[] = {
-                    -0.5f,  0.5f, 0.0f, 0.0f,  v_top,
-                     0.5f,  0.5f, 0.0f, u_rgt, v_top,
-                     0.5f, -0.5f, 0.0f, u_rgt, v_bot,
-                    -0.5f,  0.5f, 0.0f, 0.0f,  v_top,
-                     0.5f, -0.5f, 0.0f, u_rgt, v_bot,
-                    -0.5f, -0.5f, 0.0f, 0.0f,  v_bot,
-                };
-                glBindBuffer(GL_ARRAY_BUFFER, quad_vbo_);
-                glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(fx_verts), fx_verts);
-                glBindVertexArray(quad_vao_);
-                glDrawArrays(GL_TRIANGLES, 0, 6);
-                glBindVertexArray(0);
-
-                src_tex = tex[dst_idx];
-                src_is_fbo = true;
-                dst_idx = 1 - dst_idx;
-            }
-        }
-        glBindFramebuffer(GL_FRAMEBUFFER, main_fbo_);
-        glViewport(0, 0, fb_w, fb_h);
-        if (src_is_fbo) {
-            active_tex0 = src_tex;
-            active_tex0_is_fbo = true;
-        }
-    }
-
-    float q_v_top = active_tex0_is_fbo ? 1.0f : 0.0f;
-    float q_v_bot = active_tex0_is_fbo ? 0.0f : v_max;
-    float q_u_rgt = active_tex0_is_fbo ? 1.0f : u_max;
-    const float hx = sz.x * 0.5f, hy = sz.y * 0.5f;
+// A rectangle around the center with the picture's top (v = 0) at its top
+void Scene::draw_quad(float hx, float hy, float u_max, float v_max) {
     const float verts[] = {
-        -hx,  hy, 0.0f, 0.0f,    q_v_top,
-         hx,  hy, 0.0f, q_u_rgt, q_v_top,
-         hx, -hy, 0.0f, q_u_rgt, q_v_bot,
-        -hx,  hy, 0.0f, 0.0f,    q_v_top,
-         hx, -hy, 0.0f, q_u_rgt, q_v_bot,
-        -hx, -hy, 0.0f, 0.0f,    q_v_bot,
+        -hx,  hy, 0.0f, 0.0f,  0.0f,
+         hx,  hy, 0.0f, u_max, 0.0f,
+         hx, -hy, 0.0f, u_max, v_max,
+        -hx,  hy, 0.0f, 0.0f,  0.0f,
+         hx, -hy, 0.0f, u_max, v_max,
+        -hx, -hy, 0.0f, 0.0f,  v_max,
     };
     glBindBuffer(GL_ARRAY_BUFFER, quad_vbo_);
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
+    glBindVertexArray(quad_vao_);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    glBindVertexArray(0);
+}
 
-    // If BLENDMODE is active, shader already outputs blended RGB with screen.a -> disable GL blend
-    if (obj.color_blend_mode > 0) {
-        glDisable(GL_BLEND);
-    } else {
-        set_gl_blend(obj.blending);
+void Scene::draw_texture(GLuint tex, const glm::mat4& mvp, const glm::vec2& half, const glm::vec2& uv_max, const glm::vec4& color) {
+    glUseProgram(text_prog_);
+    glUniformMatrix4fv(glGetUniformLocation(text_prog_, "u_mvp"), 1, GL_FALSE, glm::value_ptr(mvp));
+    glUniform4fv(glGetUniformLocation(text_prog_, "u_color"), 1, glm::value_ptr(color));
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glUniform1i(glGetUniformLocation(text_prog_, "u_tex"), 0);
+    draw_quad(half.x, half.y, uv_max.x, uv_max.y);
+}
+
+void Scene::set_common_uniforms(const CompiledShader& sh, const std::map<std::string, Json>& constants, int fb_w, int fb_h) {
+    sh.set_float("g_Time", static_cast<float>(time_sec_));
+    sh.set_float("g_Frametime", frame_dt_);
+    sh.set_vec3("g_Screen", glm::vec3(fb_w, fb_h, static_cast<float>(fb_w) / static_cast<float>(fb_h)));
+    sh.set_vec2("g_TexelSize", glm::vec2(1.0f / static_cast<float>(fb_w), 1.0f / static_cast<float>(fb_h)));
+    sh.set_vec2("g_TexelSizeHalf", glm::vec2(0.5f / static_cast<float>(fb_w), 0.5f / static_cast<float>(fb_h)));
+    for (const auto& [un, um] : sh.uniforms) {
+        if (!um.default_val.is_null() && um.type != "sampler2D") sh.apply_json_uniform(un, um.default_val);
     }
+    for (const auto& [mk, val] : constants) {
+        auto it = sh.material_to_uniform.find(to_lower_str(mk));
+        if (it != sh.material_to_uniform.end()) sh.apply_json_uniform(it->second, val);
+    }
+}
 
-    glUseProgram(obj.shader->program);
-    obj.shader->set_mat4("g_ModelViewProjectionMatrix", mvp);
-    obj.shader->set_mat4("g_ModelMatrix", model);
-    obj.shader->set_mat4("g_ViewProjectionMatrix", proj * view);
-    obj.shader->set_vec4("g_Color4", glm::vec4(obj.color * obj.brightness, obj.alpha));
-    obj.shader->set_float("g_Brightness", obj.brightness);
-    obj.shader->set_float("g_UserAlpha", obj.alpha);
-    obj.shader->set_float("g_Time", static_cast<float>(time_sec_));
-    obj.shader->set_vec3("g_Screen", glm::vec3(fb_w, fb_h, static_cast<float>(fb_w) / fb_h));
+// Puts a layer's picture through its effects. Every buffer here has the
+// picture's top in row 0, as its texture has, so the masks painted over it fit
+// `view_size`: its size in the scene, which shaders are told; `w`, `h`: the
+// pixels it is drawn with
+GLuint Scene::run_effects(SceneObject& obj, GLuint picture, bool raw, int w, int h, const glm::vec2& view_size, const glm::mat4& model, int fb_w, int fb_h) {
+    const Texture* t0 = obj.textures.empty() ? nullptr : obj.textures[0];
+    Target* pair[2] = {&target(w, h, GL_RGBA8, -1, 0), &target(w, h, GL_RGBA8, -2, 0)};
+    int next = picture == pair[0]->tex ? 1 : 0;
+
+    struct Named { Target* t; glm::vec2 size; };
+    for (size_t fi = 0; fi < obj.effects.size(); ++fi) {
+        const ImageEffect& fx = obj.effects[fi];
+        if (!fx.visible) continue;
+
+        std::map<std::string, Named> named;
+        for (size_t bi = 0; bi < fx.buffers.size(); ++bi) {
+            const EffectBuffer& b = fx.buffers[bi];
+            auto scaled = [&](const glm::vec2& of) {
+                if (b.width > 0 && b.height > 0) return glm::vec2(b.width, b.height);
+                if (b.fit > 0) return of * std::min(1.0f, static_cast<float>(b.fit) / std::max(of.x, of.y));
+                return of / b.scale;
+            };
+            const glm::vec2 px = glm::max(glm::vec2(1.0f), glm::floor(scaled(glm::vec2(w, h))));
+            // One that keeps its picture from frame to frame is this layer's alone
+            const int owner = b.unique ? (static_cast<int>(&obj - objects_.data()) + 1) * 64 + static_cast<int>(fi) : 0;
+            named[b.name] = {&target(static_cast<int>(px.x), static_cast<int>(px.y), buffer_format(b.format), static_cast<int>(bi) + (b.repeat ? 64 : 0), owner, b.repeat),
+                             glm::max(glm::vec2(1.0f), scaled(view_size))};
+        }
+
+        for (const EffectPass& pass : fx.passes) {
+            auto to = named.find(pass.target);
+            if (!pass.command.empty()) {
+                auto from = named.find(pass.source);
+                if (to == named.end() || (from == named.end() && pass.source != "previous")) continue;
+                if (pass.command == "swap" && from != named.end()) {
+                    std::swap(from->second.t->fbo, to->second.t->fbo);
+                    std::swap(from->second.t->tex, to->second.t->tex);
+                } else if (pass.command == "copy") {
+                    glBindFramebuffer(GL_FRAMEBUFFER, to->second.t->fbo);
+                    glViewport(0, 0, to->second.t->w, to->second.t->h);
+                    glDisable(GL_BLEND);
+                    draw_texture(from == named.end() ? picture : from->second.t->tex, glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, -1.0f, 1.0f)),
+                                 glm::vec2(1.0f), glm::vec2(1.0f), glm::vec4(1.0f));
+                }
+                continue;
+            }
+            if (!pass.shader) continue;
+
+            Target* dst = to != named.end() ? to->second.t : pair[next];
+            glBindFramebuffer(GL_FRAMEBUFFER, dst->fbo);
+            glViewport(0, 0, dst->w, dst->h);
+            glDisable(GL_BLEND);
+            const CompiledShader& sh = *pass.shader;
+            glUseProgram(sh.program);
+            // Shaders use a_Position either as it is or through the matrix
+            sh.set_mat4("g_ModelViewProjectionMatrix", glm::mat4(1.0f));
+            sh.set_mat4("g_ModelMatrix", model);
+            sh.set_mat4("g_LayerModelMatrix", model);
+            sh.set_vec4("g_Texture0Rotation", glm::vec4(1, 0, 0, 1));
+            sh.set_vec2("g_Texture0Translation", glm::vec2(0, 0));
+            set_common_uniforms(sh, pass.constants, fb_w, fb_h);
+
+            int slots = std::max(1, static_cast<int>(pass.textures.size()));
+            if (!pass.binds.empty()) slots = std::max(slots, pass.binds.rbegin()->first + 1);
+            for (int ti = 0; ti < slots; ++ti) {
+                GLuint tid = tex_cache_->white()->gl_id();
+                glm::vec4 size(1.0f);
+                auto b = pass.binds.find(ti);
+                const std::string name = b != pass.binds.end() ? b->second : "";
+                if (auto n = named.find(name); n != named.end()) {
+                    tid = n->second.t->tex;
+                    size = glm::vec4(n->second.size, n->second.size);
+                } else if (name == "_rt_FullFrameBuffer") {
+                    tid = copy_tex_;
+                    size = glm::vec4(fb_w, fb_h, fb_w, fb_h);
+                } else if (name == "previous" || (ti == 0 && (pass.textures.empty() || !pass.textures[0]))) {
+                    tid = picture;
+                    size = raw && t0 ? glm::vec4(t0->tex_width, t0->tex_height, t0->img_width, t0->img_height) : glm::vec4(view_size, view_size);
+                } else if (ti < static_cast<int>(pass.textures.size()) && pass.textures[static_cast<size_t>(ti)]) {
+                    const Texture* t = pass.textures[static_cast<size_t>(ti)];
+                    tid = t->gl_id();
+                    size = glm::vec4(t->tex_width, t->tex_height, t->img_width, t->img_height);
+                }
+                glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(ti));
+                glBindTexture(GL_TEXTURE_2D, tid);
+                const std::string sname = "g_Texture" + std::to_string(ti);
+                sh.set_int(sname, ti);
+                sh.set_vec4(sname + "Resolution", size);
+            }
+
+            // Row 0 is the bottom for GL: turned over, so v = 0 lands there
+            draw_quad(1.0f, -1.0f, 1.0f, 1.0f);
+            if (to == named.end()) {
+                picture = dst->tex;
+                raw = false;
+                next = 1 - next;
+            }
+        }
+    }
+    return picture;
+}
+
+// The layer's own shader over its rectangle or mesh
+void Scene::draw_material(SceneObject& obj, GLuint picture, const glm::vec2& half, const glm::vec2& uv_max, const glm::mat4& mvp,
+                          const glm::mat4& model, const glm::mat4& view_proj, int fb_w, int fb_h) {
+    const CompiledShader& sh = *obj.shader;
+    const Texture* t0 = obj.textures.empty() ? nullptr : obj.textures[0];
+    glUseProgram(sh.program);
+    sh.set_mat4("g_ModelViewProjectionMatrix", mvp);
+    sh.set_mat4("g_ModelMatrix", model);
+    sh.set_mat4("g_ViewProjectionMatrix", view_proj);
+    sh.set_vec4("g_Color4", glm::vec4(obj.color * obj.brightness, obj.alpha));
+    sh.set_float("g_Brightness", obj.brightness);
+    sh.set_float("g_UserAlpha", obj.alpha);
 
     // Spritesheet UV transform for animated image layers
     if (obj.animated_sprite && t0 && !t0->frames.empty()) {
@@ -1346,105 +1358,163 @@ void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm
         const auto& fr = t0->frames[fi];
         float tw = static_cast<float>(std::max(1, t0->tex_width));
         float th = static_cast<float>(std::max(1, t0->tex_height));
-        obj.shader->set_vec2("g_Texture0Translation", glm::vec2(fr.x / tw, fr.y / th));
-        obj.shader->set_vec4("g_Texture0Rotation", glm::vec4(fr.width / tw, fr.width_y / th, fr.height_x / tw, fr.height / th));
+        sh.set_vec2("g_Texture0Translation", glm::vec2(fr.x / tw, fr.y / th));
+        sh.set_vec4("g_Texture0Rotation", glm::vec4(fr.width / tw, fr.width_y / th, fr.height_x / tw, fr.height / th));
     } else {
-        obj.shader->set_vec2("g_Texture0Translation", glm::vec2(0.0f, 0.0f));
-        obj.shader->set_vec4("g_Texture0Rotation", glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
+        sh.set_vec2("g_Texture0Translation", glm::vec2(0.0f, 0.0f));
+        sh.set_vec4("g_Texture0Rotation", glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
     }
+    set_common_uniforms(sh, obj.material_constants, fb_w, fb_h);
 
-    // Uniform defaults & material constantshadervalues
-    for (const auto& [un, um] : obj.shader->uniforms) {
-        if (!um.default_val.is_null() && um.type != "sampler2D") {
-            obj.shader->apply_json_uniform(un, um.default_val);
-        }
-    }
-    for (const auto& [mk, val] : obj.material_constants) {
-        auto it = obj.shader->material_to_uniform.find(to_lower_str(mk));
-        if (it != obj.shader->material_to_uniform.end()) {
-            obj.shader->apply_json_uniform(it->second, val);
-        }
-    }
-
-    // Bind textures
     for (size_t i = 0; i < obj.textures.size(); ++i) {
-        Texture* tex = obj.textures[i] ? obj.textures[i] : tex_cache_->white();
+        const Texture* tex = obj.textures[i] ? obj.textures[i] : tex_cache_->white();
         glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(i));
-        glBindTexture(GL_TEXTURE_2D, (i == 0 && active_tex0_is_fbo) ? active_tex0 : tex->gl_id());
+        glBindTexture(GL_TEXTURE_2D, i == 0 && picture ? picture : tex->gl_id());
         std::string sn = "g_Texture" + std::to_string(i);
-        obj.shader->set_int(sn, static_cast<int>(i));
-        obj.shader->set_vec4(sn + "Resolution",
-                             glm::vec4(tex->tex_width, tex->tex_height, tex->img_width, tex->img_height));
+        sh.set_int(sn, static_cast<int>(i));
+        sh.set_vec4(sn + "Resolution", glm::vec4(tex->tex_width, tex->tex_height, tex->img_width, tex->img_height));
     }
-
-    // Bind _rt_FullFrameBuffer to g_Texture4 when BLENDMODE > 0
+    // Blend modes read what is behind
     if (obj.color_blend_mode > 0) {
         glActiveTexture(GL_TEXTURE4);
         glBindTexture(GL_TEXTURE_2D, copy_tex_);
-        obj.shader->set_int("g_Texture4", 4);
+        sh.set_int("g_Texture4", 4);
     }
 
     if (obj.puppet) {
         const auto& bones = obj.puppet->pose(obj.puppet_layers, time_sec_);
-        if (GLint l = obj.shader->loc("g_Bones[0]"); l >= 0)
+        if (GLint l = sh.loc("g_Bones[0]"); l >= 0)
             glUniformMatrix4x3fv(l, static_cast<GLsizei>(bones.size()), GL_FALSE, glm::value_ptr(bones[0]));
-        obj.puppet->draw(active_tex0_is_fbo, glm::vec2(u_max, v_max));
-        return;
+        obj.puppet->draw(uv_max);
+    } else {
+        draw_quad(half.x, half.y, uv_max.x, uv_max.y);
+    }
+}
+
+void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm::mat4& proj, int fb_w, int fb_h) {
+    if (!obj.shader) return;
+
+    bool has_fx = false, reads_behind = obj.color_blend_mode > 0 || obj.copy_background || obj.passthrough;
+    for (const auto& fx : obj.effects) {
+        if (!fx.visible || fx.passes.empty()) continue;
+        has_fx = true;
+        for (const auto& pass : fx.passes)
+            for (const auto& [slot, name] : pass.binds) reads_behind = reads_behind || name == "_rt_FullFrameBuffer";
+    }
+    // What is behind it, put through its effects: without any it changes nothing
+    if (obj.passthrough && !has_fx) return;
+
+    if (reads_behind) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, main_fbo_);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, copy_fbo_);
+        glBlitFramebuffer(0, 0, fb_w, fb_h, 0, 0, fb_w, fb_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, main_fbo_);
     }
 
-    glBindVertexArray(quad_vao_);
-    glDrawArrays(GL_TRIANGLES, 0, 6);
-    glBindVertexArray(0);
+    // The corners are in pixels around the center, as a puppet's mesh: shaders
+    // read a_Position as that
+    const Texture* t0 = obj.textures.empty() ? nullptr : obj.textures[0];
+    glm::vec2 half = obj.size * 0.5f;
+    glm::mat4 model = placed(obj), mvp = proj * view * model;
+    const bool whole_screen = obj.fullscreen && (obj.passthrough || !is_ortho_);
+    if (whole_screen) {
+        half = glm::vec2(1.0f);
+        model = mvp = glm::mat4(1.0f);
+    } else if (obj.fullscreen) {
+        half = glm::vec2(ortho_w_, ortho_h_) * 0.5f;
+        model = glm::translate(glm::mat4(1.0f), glm::vec3(half, 0.0f));
+        mvp = proj * view * model;
+    }
+
+    // Texture padding UV ratio (e.g. 411x326 inside 512x512 POT texture)
+    glm::vec2 uv_max(1.0f);
+    if (t0 && t0->tex_width > 0 && t0->tex_height > 0 && !obj.animated_sprite) {
+        uv_max = glm::vec2(static_cast<float>(t0->img_width) / static_cast<float>(t0->tex_width),
+                           static_cast<float>(t0->img_height) / static_cast<float>(t0->tex_height));
+    }
+
+    GLuint picture = t0 ? t0->gl_id() : 0;
+    if (has_fx) {
+        // As many pixels as it takes on the screen, never more than it has.
+        // In a few steps below the screen's size, so layers share buffers
+        glm::vec2 size(fb_w, fb_h), px = size;
+        if (!whole_screen) {
+            size = obj.puppet || (t0 && !obj.animated_sprite) ? glm::vec2(t0->img_width, t0->img_height) : half * 2.0f;
+            if (is_ortho_) {
+                const float per = static_cast<float>(fb_h) / std::max(1.0f, ortho_h_) * std::max(1.0f, cam_zoom_);
+                px = (obj.puppet ? size : half * 2.0f) * glm::vec2(glm::length(glm::vec3(model[0])), glm::length(glm::vec3(model[1]))) * per;
+            }
+            for (int c = 0; c < 2; ++c) {
+                const float full = static_cast<float>(c ? fb_h : fb_w);
+                if (px[c] <= full * 1.05f) px[c] = px[c] <= full * 0.25f ? full * 0.25f : px[c] <= full * 0.5f ? full * 0.5f : full;
+                else px[c] = std::min(px[c], std::max(full, size[c]));
+            }
+        }
+        const int w = std::clamp(static_cast<int>(std::ceil(px.x)), 1, 8192), h = std::clamp(static_cast<int>(std::ceil(px.y)), 1, 8192);
+        const glm::mat4 turned = glm::scale(glm::mat4(1.0f), glm::vec3(1.0f / half.x, -1.0f / half.y, 1.0f));
+
+        // Layers without a picture of their own to start from: what is behind,
+        // or what their shader draws (a color, one frame of a sheet)
+        const bool own_shader = !obj.passthrough && !obj.puppet && obj.color_blend_mode == 0 && (!t0 || obj.animated_sprite);
+        bool raw = true;
+        if (obj.passthrough || own_shader || uv_max != glm::vec2(1.0f)) {
+            Target& t = target(w, h, GL_RGBA8, -1, 0);
+            glBindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+            glViewport(0, 0, w, h);
+            glDisable(GL_BLEND);
+            if (obj.passthrough) {
+                glUseProgram(grab_prog_);
+                glUniformMatrix4fv(glGetUniformLocation(grab_prog_, "u_mvp"), 1, GL_FALSE, glm::value_ptr(mvp));
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, copy_tex_);
+                glUniform1i(glGetUniformLocation(grab_prog_, "u_tex"), 0);
+                draw_quad(half.x, half.y, 1.0f, 1.0f);
+            } else if (own_shader) {
+                draw_material(obj, 0, half, uv_max, turned, model, proj * view, fb_w, fb_h);
+            } else {
+                draw_texture(picture, turned, half, uv_max, glm::vec4(1.0f));
+            }
+            picture = t.tex;
+            raw = false;
+            uv_max = glm::vec2(1.0f);
+        }
+        picture = run_effects(obj, picture, raw, w, h, size, model, fb_w, fb_h);
+
+        glBindFramebuffer(GL_FRAMEBUFFER, main_fbo_);
+        glViewport(0, 0, fb_w, fb_h);
+        if (obj.passthrough || own_shader) {
+            set_gl_blend(obj.blending);
+            draw_texture(picture, mvp, half, uv_max, obj.passthrough ? glm::vec4(obj.color * obj.brightness, obj.alpha) : glm::vec4(1.0f));
+            return;
+        }
+    }
+
+    // With a blend mode the shader already mixes in what is behind
+    if (obj.color_blend_mode > 0) glDisable(GL_BLEND);
+    else set_gl_blend(obj.blending);
+    draw_material(obj, picture, half, uv_max, mvp, model, proj * view, fb_w, fb_h);
 }
 
 void Scene::draw_text_object(SceneObject& obj, const glm::mat4& view, const glm::mat4& proj) {
     if (obj.text_value != obj.rendered_text || obj.text_tex == 0) {
-        int bw = static_cast<int>(std::max(64.0f, obj.size.x));
-        int bh = static_cast<int>(std::max(32.0f, obj.size.y));
-        if (text_renderer_.render_to_texture(vfs_, obj.font, obj.point_size, obj.text_value,
-                                             bw, bh, obj.halign, obj.valign,
-                                             obj.text_tex, obj.text_tex_w, obj.text_tex_h)) {
+        const TextStyle style{obj.font, obj.point_size, obj.halign, obj.text_max_width, obj.text_max_rows, obj.text_ellipsis};
+        if (text_renderer_.render_to_texture(vfs_, obj.text_value, style, obj.text_tex, obj.text_tex_w, obj.text_tex_h)) {
             obj.rendered_text = obj.text_value;
         }
     }
     if (!obj.text_tex) return;
 
-    glm::vec3 pos = obj.origin;
-    if (parallax_enabled_) {
-        pos.x += smooth_cursor_.x * ortho_w_ * 0.15f * parallax_amount_ * parallax_mouse_inf_ * obj.parallax_depth.x;
-        pos.y += smooth_cursor_.y * ortho_h_ * 0.15f * parallax_amount_ * parallax_mouse_inf_ * obj.parallax_depth.y;
-    }
-
     float w = static_cast<float>(obj.text_tex_w);
     float h = static_cast<float>(obj.text_tex_h);
-    glm::mat4 model = glm::translate(glm::mat4(1.0f), pos)
-                    * make_euler_xyz(obj.angles)
-                    * glm::scale(glm::mat4(1.0f), glm::vec3(w * obj.scale.x, h * obj.scale.y, 1.0f));
+    // The origin is where the text starts, ends or has its middle
+    const glm::vec3 from(obj.halign == "left" ? w * 0.5f : obj.halign == "right" ? -w * 0.5f : 0.0f,
+                         obj.valign == "top" ? -h * 0.5f : obj.valign == "bottom" ? h * 0.5f : 0.0f, 0.0f);
+    glm::mat4 model = placed(obj) * glm::translate(glm::mat4(1.0f), from) * glm::scale(glm::mat4(1.0f), glm::vec3(w, h, 1.0f));
     glm::mat4 mvp = proj * view * model;
-
-    const float verts[] = {
-        -0.5f,  0.5f, 0.0f, 0.0f, 0.0f,
-         0.5f,  0.5f, 0.0f, 1.0f, 0.0f,
-         0.5f, -0.5f, 0.0f, 1.0f, 1.0f,
-        -0.5f,  0.5f, 0.0f, 0.0f, 0.0f,
-         0.5f, -0.5f, 0.0f, 1.0f, 1.0f,
-        -0.5f, -0.5f, 0.0f, 0.0f, 1.0f,
-    };
-    glBindBuffer(GL_ARRAY_BUFFER, quad_vbo_);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
 
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glUseProgram(text_prog_);
-    glUniformMatrix4fv(glGetUniformLocation(text_prog_, "u_mvp"), 1, GL_FALSE, glm::value_ptr(mvp));
-    glUniform4f(glGetUniformLocation(text_prog_, "u_color"), obj.color.r, obj.color.g, obj.color.b, obj.alpha);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, obj.text_tex);
-    glUniform1i(glGetUniformLocation(text_prog_, "u_tex"), 0);
-
-    glBindVertexArray(quad_vao_);
-    glDrawArrays(GL_TRIANGLES, 0, 6);
-    glBindVertexArray(0);
+    draw_texture(obj.text_tex, mvp, glm::vec2(0.5f), glm::vec2(1.0f), glm::vec4(obj.color, obj.alpha));
 }
 
 void Scene::apply_bloom(int fb_w, int fb_h) {

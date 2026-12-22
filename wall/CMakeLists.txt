@@ -53,6 +53,7 @@ add_executable(somewall
     src/video.cpp
     src/tex.cpp
     src/shader.cpp
+    src/shaderfix.cpp
     src/script.cpp
     src/text.cpp
     src/particles.cpp

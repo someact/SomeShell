@@ -42,9 +42,8 @@ public:
     int bone_count() const { return static_cast<int>(bones_.size()); }
     // The bones' matrices at this time (rest pose to posed), for g_Bones
     const std::vector<glm::mat4x3>& pose(const std::vector<PuppetLayer>& layers, double time);
-    // `from_fbo`: the picture was drawn by effects (upside down in GL), else
-    // `uv_max` is the part of the texture the picture fills
-    void draw(bool from_fbo, const glm::vec2& uv_max);
+    // `uv_max`: the part of the texture the picture fills
+    void draw(const glm::vec2& uv_max);
 
 private:
     struct Trs {
@@ -89,7 +88,7 @@ private:
     GLuint vao_ = 0, vbo_ = 0, uv_vbo_ = 0, ibo_ = 0;
     GLsizei index_count_ = 0;
     std::vector<glm::vec2> uvs_;
-    glm::vec4 uv_now_{0.0f}; // scale and offset the uv buffer was made with
+    glm::vec2 uv_now_{0.0f}; // what the uv buffer was made with
 };
 
 } // namespace sw

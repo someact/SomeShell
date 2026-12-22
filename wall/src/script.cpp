@@ -1,5 +1,6 @@
 #include "script.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <iostream>
 #include <sstream>
@@ -80,10 +81,45 @@ std::string PropertyScript::transpile_es_to_duktape(const std::string& src) {
             continue;
         }
 
+        // `a ${b} c`: ("a " + (b) + " c")
+        if (c == '`') {
+            out += "(\"";
+            ++i;
+            while (i < n && src[i] != '`') {
+                if (src[i] == '\\' && i + 1 < n) {
+                    if (src[i + 1] != '`' && src[i + 1] != '$') out.push_back('\\');
+                    out.push_back(src[i + 1]);
+                    i += 2;
+                } else if (src[i] == '$' && i + 1 < n && src[i + 1] == '{') {
+                    size_t e = i + 2;
+                    char in = 0; // inside a string of the expression
+                    for (int depth = 1; e < n; ++e) {
+                        if (in) {
+                            if (src[e] == '\\') ++e;
+                            else if (src[e] == in) in = 0;
+                        } else if (src[e] == '\'' || src[e] == '"' || src[e] == '`') in = src[e];
+                        else if (src[e] == '{') ++depth;
+                        else if (src[e] == '}' && --depth == 0) break;
+                    }
+                    e = std::min(e, n);
+                    out += "\" + (" + transpile_es_to_duktape(src.substr(i + 2, e - i - 2)) + ") + \"";
+                    i = e + 1;
+                } else {
+                    if (src[i] == '\n') out += "\\n";
+                    else if (src[i] == '"') out += "\\\"";
+                    else if (src[i] != '\r') out.push_back(src[i]);
+                    ++i;
+                }
+            }
+            out += "\")";
+            ++i;
+            continue;
+        }
+
         // Preserve string literals untouched
-        if (c == '\'' || c == '"' || c == '`') {
+        if (c == '\'' || c == '"') {
             char q = c;
-            out.push_back(c == '`' ? '"' : c);
+            out.push_back(c);
             ++i;
             while (i < n) {
                 char sc = src[i++];
@@ -93,7 +129,7 @@ std::string PropertyScript::transpile_es_to_duktape(const std::string& src) {
                     continue;
                 }
                 if (sc == q) {
-                    out.push_back(q == '`' ? '"' : sc);
+                    out.push_back(sc);
                     break;
                 }
                 out.push_back(sc);

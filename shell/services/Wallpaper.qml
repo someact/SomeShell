@@ -243,6 +243,9 @@ Singleton {
                 "  if [ ! -s \"$out\" ] && [ -n \"$prev\" ] && [ -f \"$p/$prev\" ]; then magick \"$p/$prev[0]\" \"$out\" 2>/dev/null; fi; " +
                 "  [ -s \"$out\" ] || { [ -x \"$web\" ] && timeout 40 \"$web\" --headless-shot \"$out\" --size \"$size\" \"$p\" >/dev/null 2>&1; }; " +
                 "fi; " +
+                // A scene drawn by an older engine: once more, it may do better now
+                "if [ -s \"$out\" ] && [ \"$helper\" -nt \"$out\" ] && [ -f \"$p/project.json\" ] && " +
+                "  [ \"$(jq -r '(.type // \"scene\") | ascii_downcase' \"$p/project.json\" 2>/dev/null)\" = scene ]; then rm -f \"$out\"; fi; " +
                 "if [ ! -s \"$out\" ]; then " +
                 "  d=\"$p\"; [ -f \"$d\" ] && [ \"$(basename \"$d\")\" = \"project.json\" ] && d=\"$(dirname \"$d\")\"; " +
                 "  if [ -d \"$d\" ] && [ -f \"$d/project.json\" ]; then " +

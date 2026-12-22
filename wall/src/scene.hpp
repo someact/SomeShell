@@ -17,6 +17,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace sw {
@@ -32,21 +33,40 @@ struct EffectPass {
     CompiledShader* shader = nullptr;
     std::string blending = "normal";
     std::vector<Texture*> textures; // slot 0 is usually previous pass output (nullptr)
-    std::vector<bool> slot_is_fb;   // true if slot should bind _rt_FullFrameBuffer
+    // Slots that read a buffer: one of the effect's own, "previous" (the
+    // picture so far) or "_rt_FullFrameBuffer" (what is behind the layer)
+    std::map<int, std::string> binds;
+    std::string target;  // the effect's buffer it draws into ("": the picture)
+    std::string command; // "copy" or "swap" from `source` to `target`, no shader
+    std::string source;
     std::map<std::string, Json> constants;
+};
+
+// A buffer an effect keeps between its passes (or, unique, between frames)
+struct EffectBuffer {
+    std::string name;
+    std::string format;
+    float scale = 1.0f; // so many times smaller than the layer
+    int width = 0, height = 0;
+    int fit = 0; // at most this long
+    bool unique = false;
+    bool repeat = false;
 };
 
 struct ImageEffect {
     bool visible = true;
     PropBinding visible_bind;
+    std::vector<EffectBuffer> buffers;
     std::vector<EffectPass> passes;
 };
 
 struct SceneObject {
-    enum class Kind { Image, Particle, Text };
+    enum class Kind { Image, Particle, Text, Group };
     Kind kind = Kind::Image;
 
     int id = 0;
+    int parent_id = 0;
+    int parent = -1; // index of the object it is inside: moves, turns, scales and hides with it
     std::string name;
     bool visible = true;
     PropBinding visible_bind;
@@ -92,6 +112,9 @@ struct SceneObject {
     float point_size = 32.0f;
     std::string halign = "center";
     std::string valign = "center";
+    int text_max_width = 0;
+    int text_max_rows = 0;
+    bool text_ellipsis = false;
     std::string text_value;
     std::string rendered_text;
     std::unique_ptr<PropertyScript> text_script;
@@ -171,6 +194,15 @@ private:
     void ensure_fbos(int w, int h);
     void render_scene(int fb_w, int fb_h);
     void render_video_or_image(int fb_w, int fb_h, GLuint tex_id, int tex_w, int tex_h);
+    bool shown(const SceneObject& obj) const;
+    glm::mat4 world_matrix(const SceneObject& obj) const;
+    glm::mat4 placed(const SceneObject& obj) const; // with camera parallax
+    void draw_quad(float hx, float hy, float u_max, float v_max);
+    void draw_texture(GLuint tex, const glm::mat4& mvp, const glm::vec2& half, const glm::vec2& uv_max, const glm::vec4& color);
+    void set_common_uniforms(const CompiledShader& sh, const std::map<std::string, Json>& constants, int fb_w, int fb_h);
+    GLuint run_effects(SceneObject& obj, GLuint picture, bool raw, int w, int h, const glm::vec2& view_size, const glm::mat4& model, int fb_w, int fb_h);
+    void draw_material(SceneObject& obj, GLuint picture, const glm::vec2& half, const glm::vec2& uv_max, const glm::mat4& mvp,
+                       const glm::mat4& model, const glm::mat4& view_proj, int fb_w, int fb_h);
     void draw_image_object(SceneObject& obj, const glm::mat4& view, const glm::mat4& proj, int fb_w, int fb_h);
     void draw_text_object(SceneObject& obj, const glm::mat4& view, const glm::mat4& proj);
     void apply_bloom(int fb_w, int fb_h);
@@ -239,6 +271,7 @@ private:
     GLuint blit_prog_ = 0;
     GLuint cover_prog_ = 0;
     GLuint text_prog_ = 0;
+    GLuint grab_prog_ = 0;
     GLuint bloom_extract_prog_ = 0;
     GLuint bloom_blur_prog_ = 0;
     GLuint bloom_add_prog_ = 0;
@@ -248,18 +281,18 @@ private:
     int fbo_h_ = 0;
     GLuint main_fbo_ = 0, main_tex_ = 0;
     GLuint copy_fbo_ = 0, copy_tex_ = 0;
-    GLuint fx_fbo_[2] = {0, 0};
-    GLuint fx_tex_[2] = {0, 0};
-    // The same for pictures larger than the screen (a puppet's cut parts, a
-    // wide background), so effects do not cost their sharpness: by size
-    struct FxTargets {
-        GLuint fbo[2] = {0, 0};
-        GLuint tex[2] = {0, 0};
-        uint64_t used = 0; // frame_ when last drawn into
+    // Buffers effects draw into, by size, format, place in the effect and (for
+    // those kept between frames) owner
+    struct Target {
+        GLuint fbo = 0, tex = 0;
+        int w = 0, h = 0;
+        uint64_t used = 0; // frame_ when last asked for
     };
+    std::map<std::tuple<int, int, int, int, int>, Target> targets_;
+    Target& target(int w, int h, GLint format, int slot, int owner, bool repeat = false);
+    void free_targets();
+    float frame_dt_ = 0.0f;
     uint64_t frame_ = 0;
-    std::map<std::pair<int, int>, FxTargets> big_fx_;
-    void free_big_fx();
     GLuint bloom_fbo_[2] = {0, 0};
     GLuint bloom_tex_[2] = {0, 0};
 };

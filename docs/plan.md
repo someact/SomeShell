@@ -242,13 +242,21 @@ Wallpaper Engine has four kinds: scene, video, web, application. Measured with i
   - [x] Workshop web items from the user: `3830732662` (YoRHa Terminal: menus, clicks, track with cover, about 60 settings; its media buttons and hardware numbers need the author's own Windows helper on 127.0.0.1, which we do not reach) and `3857284813` (SilverPalace, a 4K60 VP9 video in a page: three CPU cores, 12 % with GPU decoding: `QTWEBENGINE_FORCE_USE_GBM=1` on NVIDIA plus Chromium's VA-API features; `--hwdec none` or a crash turns it off)
   - [ ] Judge the visualizer with real music by eye (user); on paper a quiet track peaks at 0.2–0.4
   - [ ] On the tablet: speed, memory
-- Workshop scenes from the user (2026-12-22), rendered next to their previews: `3844648488` (Marin, snow) good. `3857984667` (Frieren) good since C. `3854448174` (Drunken Goddess) has its background but no character (scripts, D). `3857329793` (Femme Soul): character and background good since C, the rest is the next task
+- Workshop scenes from the user (2026-12-22), rendered next to their previews: `3844648488` (Marin, snow) good. `3857984667` (Frieren) good since C. `3854448174` (Drunken Goddess) has its background but no character (scripts, D). `3857329793` (Femme Soul) good, scripts aside
 - [x] C Puppet warp: `wall/src/puppet.cpp` (the file format is at the top of `puppet.hpp`): mesh, bones, animation layers (blend, additive, rate, user properties), skinning in the wallpaper's own shaders, effects under the mesh. Tested on the desktop with Frieren (9 puppets, MDLV0023) and Femme Soul (MDLV0026), headless and through the shell: about 5 % CPU at 60 fps (9 % right after loading), 0 % paused; 750 broken files under ASan without a crash; the other scenes unchanged
   - Not covered, no sample here: objects attached to a bone (`attachment`), the bones' own physics, blend in/out, puppets with more than one mesh. A puppet that is not understood is left out, with a line in the log. `mirror` and `single` animations were only tested by changing a `loop` file
   - [ ] On the tablet: speed
-- [ ] Femme Soul, what is left: objects inside a parent (`parent`: a black bar and the clock are misplaced), compose layers with effects (`_rt_FullFrameBuffer`; left out for now, they drew a white sheet), three effects whose shaders do not compile (gaussian, cutout_vignette, rounded_mask)
+- [x] Femme Soul, the rest (2026-12-22), in `scene.cpp` unless named:
+  - Objects inside others: position, turn, size and hiding come from the parent; groups are kept for that
+  - Effects run as written: their own buffers (`fbos`, `bind`, `target`, copy/swap, kept between frames when `unique`), all with the picture's top in row 0, so masks fit after the first effect too. An effect with a part that fails is left out whole
+  - Compose, project and fullscreen layers: what is behind them, through their effects
+  - `shaderfix.cpp`: a shader the driver refuses is rewritten with HLSL's conversions and tried again. `SOMEWALL_REPAIR_ALL=1` does it to every shader: no picture may change. 260 of the 272 shaders at hand can be followed (the rest are HLSL-only files or were tested without their other half); 31554 broken ones under ASan without a crash
+  - Text: 300 dpi (it was half the size), fonts packed in the wallpaper, left/right/top/bottom from the origin, width and row limits, smooth when small, `${}` strings in scripts (`script.cpp`)
+  - A scene's still picture is made again after an engine update (`Wallpaper.qml`)
+  - Checked on the desktop: both backgrounds and every setting of Femme Soul in the shell, the other workshop scenes, the stock scenes against the engine before puppets (dino_run and neon_sunset had broken with C and are better than before now); 5 % CPU, Marin 9 %
+  - Not covered: effects on text, one layer's picture used in another (`_rt_imageLayerComposite…`), blend modes on compose layers, effects that follow the cursor. Clocks and icons driven by layer scripts stand still until D: the note in Femme Soul shows without music, Marin's and Frieren's clocks say 00:00
 - [ ] D SceneScript · E audio response · F particle and effect gaps
-- [ ] B 3D models and lights (later). Another test: `3589454154` (Saturn: 3D, scripts, nested parents), white for now
+- [ ] B 3D models and lights (later). Another test: `3589454154` (Saturn: 24 models, the largest 163 MB, 2 lights, a moving camera, 92 scripts): only its sun, clock and icons show for now
 - [x] Decided (user, 2026-12-22): wallpapers may react to what plays, on by default; application wallpapers stay unsupported
 
 ## Installer (step 7, 2026-12-22)

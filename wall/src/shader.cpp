@@ -1,5 +1,7 @@
 #include "shader.hpp"
 
+#include "shaderfix.hpp"
+
 #include <GL/glext.h>
 #include <glm/gtc/type_ptr.hpp>
 
@@ -94,6 +96,64 @@ vec3 PerformLighting_V1(vec3 worldPos, vec3 albedo, vec3 normal, vec3 viewDir,
     return albedo * 0.5;
 }
 )GLSL";
+
+// 0 when the driver refuses it, with its words in `log`
+GLuint build_program(const std::string& vert, const std::string& frag, std::string& log) {
+    auto compile = [&](GLenum type, const std::string& src, const char* stage) -> GLuint {
+        GLuint s = glCreateShader(type);
+        const char* p = src.c_str();
+        glShaderSource(s, 1, &p, nullptr);
+        glCompileShader(s);
+        GLint ok = 0;
+        glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+        if (ok) return s;
+        GLint len = 0;
+        glGetShaderiv(s, GL_INFO_LOG_LENGTH, &len);
+        std::string l(static_cast<size_t>(std::max(len, 1)), '\0');
+        glGetShaderInfoLog(s, len, nullptr, l.data());
+        log += std::string(stage) + ": " + l.c_str() + "\n";
+        glDeleteShader(s);
+        return 0;
+    };
+    GLuint vs = compile(GL_VERTEX_SHADER, vert, "vert");
+    GLuint fs = compile(GL_FRAGMENT_SHADER, frag, "frag");
+    if (!vs || !fs) {
+        if (vs) glDeleteShader(vs);
+        if (fs) glDeleteShader(fs);
+        return 0;
+    }
+    GLuint prog = glCreateProgram();
+    glAttachShader(prog, vs);
+    glAttachShader(prog, fs);
+
+    // Bind standard Wallpaper Engine attribute locations consistently
+    glBindAttribLocation(prog, 0, "a_Position");
+    glBindAttribLocation(prog, 0, "a_PositionVec4");
+    glBindAttribLocation(prog, 1, "a_TexCoord");
+    glBindAttribLocation(prog, 1, "a_TexCoordVec4");
+    glBindAttribLocation(prog, 2, "a_Color");
+    glBindAttribLocation(prog, 3, "a_TexCoordC2");
+    glBindAttribLocation(prog, 4, "a_TexCoordVec4C1");
+    glBindAttribLocation(prog, 5, "a_Normal");
+    // Puppets (puppet.cpp)
+    glBindAttribLocation(prog, 6, "a_Tangent4");
+    glBindAttribLocation(prog, 7, "a_BlendIndices");
+    glBindAttribLocation(prog, 8, "a_BlendWeights");
+
+    glLinkProgram(prog);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    GLint linked = 0;
+    glGetProgramiv(prog, GL_LINK_STATUS, &linked);
+    if (linked) return prog;
+    GLint len = 0;
+    glGetProgramiv(prog, GL_INFO_LOG_LENGTH, &len);
+    std::string l(static_cast<size_t>(std::max(len, 1)), '\0');
+    glGetProgramInfoLog(prog, len, nullptr, l.data());
+    log += std::string("link: ") + l.c_str() + "\n";
+    glDeleteProgram(prog);
+    return 0;
+}
 
 } // namespace
 
@@ -360,7 +420,14 @@ CompiledShader* ShaderCache::get(const std::string& shader_name, const std::map<
     // Merge defaults + explicit combos (only define non-zero defaults or explicitly provided combos)
     std::map<std::string, int> final_combos;
     for (const auto& [k, v] : combo_defaults) {
-        if (v != 0) final_combos[k] = v;
+        // One that is 0 is still a number to compute with, unless the shader
+        // asks whether it exists
+        auto asked = [&](const std::string& b) {
+            for (const char* how : {"#ifdef ", "#ifndef ", "defined(", "defined "})
+                if (b.find(how + k) != std::string::npos) return true;
+            return false;
+        };
+        if (v != 0 || !(asked(vs_body) || asked(fs_body))) final_combos[k] = v;
     }
     // Combos switched on by a bound texture (the material's own value wins)
     for (const auto& [slot, name] : cs->texture_combos) {
@@ -379,64 +446,21 @@ CompiledShader* ShaderCache::get(const std::string& shader_name, const std::map<
     std::string vs_src = transpile_stage(vs_body, false, final_combos);
     std::string fs_src = transpile_stage(fs_body, true, final_combos);
 
-    auto compile = [&](GLenum type, const std::string& src, const char* stage) -> GLuint {
-        GLuint s = glCreateShader(type);
-        const char* p = src.c_str();
-        glShaderSource(s, 1, &p, nullptr);
-        glCompileShader(s);
-        GLint ok = 0;
-        glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-        if (!ok) {
-            GLint len = 0;
-            glGetShaderiv(s, GL_INFO_LOG_LENGTH, &len);
-            std::string log(static_cast<size_t>(std::max(len, 1)), '\0');
-            glGetShaderInfoLog(s, len, nullptr, log.data());
-            std::cerr << "[shader] compile failed (" << shader_name << " " << stage << "):\n" << log << "\n";
-            glDeleteShader(s);
-            return 0;
-        }
-        return s;
-    };
-
-    GLuint vs = compile(GL_VERTEX_SHADER, vs_src, "vert");
-    GLuint fs = compile(GL_FRAGMENT_SHADER, fs_src, "frag");
-    if (!vs || !fs) {
-        if (vs) glDeleteShader(vs);
-        if (fs) glDeleteShader(fs);
-        return nullptr;
+    // Refused by the driver, most often for a conversion only HLSL makes: once
+    // more with those written out. SOMEWALL_REPAIR_ALL (tests) does it to every
+    // shader, which must not change any picture
+    static const bool repair_all = std::getenv("SOMEWALL_REPAIR_ALL") != nullptr;
+    std::string log;
+    std::string vs_fix = vs_src, fs_fix = fs_src;
+    GLuint prog = repair_all ? 0 : build_program(vs_src, fs_src, log);
+    if (!prog && repair_glsl(vs_fix, fs_fix)) {
+        std::string log2;
+        prog = build_program(vs_fix, fs_fix, log2);
+        if (prog && !repair_all) std::cerr << "[shader] repaired: " << shader_name << "\n";
+        else if (!prog) log += "after the repair:\n" + log2;
     }
-
-    GLuint prog = glCreateProgram();
-    glAttachShader(prog, vs);
-    glAttachShader(prog, fs);
-
-    // Bind standard Wallpaper Engine attribute locations consistently
-    glBindAttribLocation(prog, 0, "a_Position");
-    glBindAttribLocation(prog, 0, "a_PositionVec4");
-    glBindAttribLocation(prog, 1, "a_TexCoord");
-    glBindAttribLocation(prog, 1, "a_TexCoordVec4");
-    glBindAttribLocation(prog, 2, "a_Color");
-    glBindAttribLocation(prog, 3, "a_TexCoordC2");
-    glBindAttribLocation(prog, 4, "a_TexCoordVec4C1");
-    glBindAttribLocation(prog, 5, "a_Normal");
-    // Puppets (puppet.cpp)
-    glBindAttribLocation(prog, 6, "a_Tangent4");
-    glBindAttribLocation(prog, 7, "a_BlendIndices");
-    glBindAttribLocation(prog, 8, "a_BlendWeights");
-
-    glLinkProgram(prog);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-
-    GLint linked = 0;
-    glGetProgramiv(prog, GL_LINK_STATUS, &linked);
-    if (!linked) {
-        GLint len = 0;
-        glGetProgramiv(prog, GL_INFO_LOG_LENGTH, &len);
-        std::string log(static_cast<size_t>(std::max(len, 1)), '\0');
-        glGetProgramInfoLog(prog, len, nullptr, log.data());
-        std::cerr << "[shader] link failed (" << shader_name << "):\n" << log << "\n";
-        glDeleteProgram(prog);
+    if (!prog) {
+        std::cerr << "[shader] failed (" << shader_name << "):\n" << log << "\n";
         return nullptr;
     }
 

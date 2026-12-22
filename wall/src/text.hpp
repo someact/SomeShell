@@ -3,9 +3,21 @@
 #include "vfs.hpp"
 
 #include <GL/gl.h>
+#include <cstdint>
+#include <map>
 #include <string>
+#include <vector>
 
 namespace sw {
+
+struct TextStyle {
+    std::string font;
+    float points = 32.0f;
+    std::string halign = "center";
+    int max_width = 0; // 0: as long as it is
+    int max_rows = 0;  // 0: as many as it takes
+    bool ellipsis = false;
+};
 
 // Rasterizes a Wallpaper Engine text object into a GL_RGBA8 texture using FreeType2 + Fontconfig.
 class TextRenderer {
@@ -16,21 +28,17 @@ public:
     TextRenderer(const TextRenderer&) = delete;
     TextRenderer& operator=(const TextRenderer&) = delete;
 
-    bool render_to_texture(const Vfs& vfs,
-                           const std::string& font_spec,
-                           float point_size,
-                           const std::string& text,
-                           int box_w,
-                           int box_h,
-                           const std::string& halign,
-                           const std::string& valign,
-                           GLuint& tex_id,
-                           int& out_w,
-                           int& out_h);
+    // out_w, out_h: the texture's size, in the layer's units
+    bool render_to_texture(const Vfs& vfs, const std::string& text, const TextStyle& style, GLuint& tex_id, int& out_w, int& out_h);
+    // Another wallpaper: its fonts may have the same names
+    void clear() { fonts_.clear(); }
 
 private:
-    std::string resolve_font_path(const Vfs& vfs, const std::string& font_spec);
+    // A font file of the wallpaper or of the assets folder, or nullptr
+    const std::vector<uint8_t>* packed_font(const Vfs& vfs, const std::string& font_spec);
+    std::string system_font(const std::string& font_spec);
 
+    std::map<std::string, std::vector<uint8_t>> fonts_;
     void* ft_lib_ = nullptr; // FT_Library
 };
 

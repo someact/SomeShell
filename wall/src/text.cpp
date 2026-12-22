@@ -55,17 +55,18 @@ TextRenderer::~TextRenderer() {
     }
 }
 
-std::string TextRenderer::resolve_font_path(const Vfs& vfs, const std::string& font_spec) {
-    // Try VFS first (e.g. "fonts/foo.ttf" or assets/fonts/...)
-    if (!font_spec.empty() && font_spec.rfind("systemfont_", 0) != 0) {
-        if (auto sl = vfs.locate(font_spec); sl && sl->offset == 0) {
-            return sl->disk_path.string();
-        }
-        if (auto sl = vfs.locate("fonts/" + font_spec); sl && sl->offset == 0) {
-            return sl->disk_path.string();
-        }
+const std::vector<uint8_t>* TextRenderer::packed_font(const Vfs& vfs, const std::string& font_spec) {
+    if (font_spec.empty() || font_spec.rfind("systemfont_", 0) == 0) return nullptr;
+    auto it = fonts_.find(font_spec);
+    if (it == fonts_.end()) {
+        auto data = vfs.read_bytes(font_spec);
+        if (!data) data = vfs.read_bytes("fonts/" + font_spec);
+        it = fonts_.emplace(font_spec, data ? std::move(*data) : std::vector<uint8_t>()).first;
     }
+    return it->second.empty() ? nullptr : &it->second;
+}
 
+std::string TextRenderer::system_font(const std::string& font_spec) {
     // Resolve systemfont_<name> via Fontconfig
     std::string family = "sans-serif";
     if (font_spec.rfind("systemfont_", 0) == 0) {
@@ -94,79 +95,97 @@ std::string TextRenderer::resolve_font_path(const Vfs& vfs, const std::string& f
     return path;
 }
 
-bool TextRenderer::render_to_texture(const Vfs& vfs,
-                                     const std::string& font_spec,
-                                     float point_size,
-                                     const std::string& text,
-                                     int box_w,
-                                     int box_h,
-                                     const std::string& halign,
-                                     const std::string& valign,
-                                     GLuint& tex_id,
-                                     int& out_w,
-                                     int& out_h) {
+bool TextRenderer::render_to_texture(const Vfs& vfs, const std::string& text, const TextStyle& style,
+                                     GLuint& tex_id, int& out_w, int& out_h) {
     if (!ft_lib_) return false;
-    std::string font_path = resolve_font_path(vfs, font_spec);
-    if (font_path.empty()) return false;
-
     FT_Face face = nullptr;
-    if (FT_New_Face(static_cast<FT_Library>(ft_lib_), font_path.c_str(), 0, &face) != 0) {
-        return false;
+    const auto* data = packed_font(vfs, style.font);
+    if (!data || FT_New_Memory_Face(static_cast<FT_Library>(ft_lib_), data->data(), static_cast<FT_Long>(data->size()), 0, &face) != 0) {
+        const std::string path = system_font(style.font);
+        if (path.empty() || FT_New_Face(static_cast<FT_Library>(ft_lib_), path.c_str(), 0, &face) != 0) return false;
     }
 
-    // Wallpaper Engine pointsize maps roughly to 96 DPI (pt * 96 / 72 * 1.5 for crispness)
-    int px_h = std::max(12, static_cast<int>(point_size * 2.0f));
+    // Wallpaper Engine's points are at 300 dpi (measured: the sizes it saves
+    // for its text layers are the text's at exactly that)
+    const int px_h = std::clamp(static_cast<int>(style.points * 300.0f / 72.0f + 0.5f), 4, 2048);
     FT_Set_Pixel_Sizes(face, 0, static_cast<FT_UInt>(px_h));
 
-    // Split text into lines
+    auto width_of = [&](const std::string& t) {
+        int pen = 0;
+        for (size_t i = 0; i < t.size();) {
+            if (FT_Load_Char(face, next_utf8(t, i), FT_LOAD_DEFAULT) == 0) pen += static_cast<int>(face->glyph->advance.x >> 6);
+        }
+        return pen;
+    };
+
+    // Lines: the text's own, wrapped at spaces where a width is set
     std::vector<std::string> lines;
     {
-        std::string cur;
+        std::vector<std::string> own(1);
         for (char c : text) {
-            if (c == '\r') continue;
-            if (c == '\n') { lines.push_back(cur); cur.clear(); }
-            else cur.push_back(c);
+            if (c == '\n') own.emplace_back();
+            else if (c != '\r') own.back().push_back(c);
         }
-        lines.push_back(cur);
+        for (const std::string& line : own) {
+            if (style.max_width <= 0 || width_of(line) <= style.max_width) {
+                lines.push_back(line);
+                continue;
+            }
+            std::string cur;
+            for (size_t i = 0; i < line.size();) {
+                size_t e = line.find(' ', i + 1);
+                if (e == std::string::npos) e = line.size();
+                const std::string word = line.substr(i, e - i);
+                if (!cur.empty() && width_of(cur + word) > style.max_width) {
+                    lines.push_back(cur);
+                    cur = word.substr(word[0] == ' ' ? 1 : 0);
+                } else {
+                    cur += word;
+                }
+                i = e;
+            }
+            lines.push_back(cur);
+        }
+        if (style.max_rows > 0 && lines.size() > static_cast<size_t>(style.max_rows)) {
+            lines.resize(static_cast<size_t>(style.max_rows));
+            if (style.ellipsis) {
+                std::string& last = lines.back();
+                while (!last.empty() && style.max_width > 0 && width_of(last + "…") > style.max_width) {
+                    while (!last.empty() && (static_cast<unsigned char>(last.back()) & 0xC0) == 0x80) last.pop_back();
+                    if (!last.empty()) last.pop_back();
+                }
+                last += "…";
+            }
+        }
     }
 
     int line_h = static_cast<int>(face->size->metrics.height >> 6);
     if (line_h <= 0) line_h = px_h;
     int ascender = static_cast<int>(face->size->metrics.ascender >> 6);
 
-    // Measure lines
-    std::vector<int> line_widths(lines.size(), 0);
+    std::vector<int> line_widths;
     int max_w = 1;
-    for (size_t li = 0; li < lines.size(); ++li) {
-        int pen = 0;
-        size_t i = 0;
-        while (i < lines[li].size()) {
-            uint32_t cp = next_utf8(lines[li], i);
-            if (FT_Load_Char(face, cp, FT_LOAD_DEFAULT) == 0) {
-                pen += static_cast<int>(face->glyph->advance.x >> 6);
-            }
-        }
-        line_widths[li] = pen;
-        max_w = std::max(max_w, pen);
+    for (const auto& l : lines) {
+        line_widths.push_back(width_of(l));
+        max_w = std::max(max_w, line_widths.back());
     }
-
-    int total_h = std::max(1, static_cast<int>(lines.size()) * line_h);
-    int w = std::max(box_w, max_w + 16);
-    int h = std::max(box_h, total_h + 16);
+    const int total_h = std::max(1, static_cast<int>(lines.size()) * line_h);
+    // A little room for what reaches over its own width
+    const int margin = std::max(2, px_h / 6);
+    const int w = std::min(8192, max_w + margin * 2), h = std::min(8192, total_h + margin * 2);
     out_w = w;
     out_h = h;
 
-    std::vector<uint8_t> rgba(static_cast<size_t>(w) * h * 4, 0);
+    // White everywhere, so that edges do not turn dark when it is scaled down
+    std::vector<uint8_t> rgba(static_cast<size_t>(w) * static_cast<size_t>(h) * 4, 255);
+    for (size_t i = 3; i < rgba.size(); i += 4) rgba[i] = 0;
 
-    int start_y = 0;
-    if (valign == "center") start_y = (h - total_h) / 2;
-    else if (valign == "bottom") start_y = h - total_h;
-    else start_y = 4;
+    const int start_y = margin;
 
     for (size_t li = 0; li < lines.size(); ++li) {
-        int pen_x = 4;
-        if (halign == "center") pen_x = (w - line_widths[li]) / 2;
-        else if (halign == "right") pen_x = w - line_widths[li] - 4;
+        int pen_x = margin;
+        if (style.halign == "center") pen_x = (w - line_widths[li]) / 2;
+        else if (style.halign == "right") pen_x = w - line_widths[li] - margin;
         int baseline_y = start_y + static_cast<int>(li) * line_h + ascender;
 
         size_t i = 0;
@@ -187,9 +206,6 @@ bool TextRenderer::render_to_texture(const Vfs& vfs,
                         uint8_t a = bm.buffer[row * bm.pitch + col];
                         if (a == 0) continue;
                         size_t idx = (static_cast<size_t>(dy) * w + dx) * 4;
-                        rgba[idx + 0] = 255;
-                        rgba[idx + 1] = 255;
-                        rgba[idx + 2] = 255;
                         rgba[idx + 3] = std::max(rgba[idx + 3], a);
                     }
                 }
@@ -203,11 +219,12 @@ bool TextRenderer::render_to_texture(const Vfs& vfs,
     if (!tex_id) glGenTextures(1, &tex_id);
     glBindTexture(GL_TEXTURE_2D, tex_id);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    glGenerateMipmap(GL_TEXTURE_2D); // mostly drawn much smaller
     return true;
 }
 

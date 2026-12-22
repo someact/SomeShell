@@ -304,13 +304,12 @@ void Puppet::upload() {
     std::vector<uint32_t>().swap(indices_);
 }
 
-void Puppet::draw(bool from_fbo, const glm::vec2& uv_max) {
+void Puppet::draw(const glm::vec2& uv_max) {
     if (!vao_) upload();
-    const glm::vec4 want = from_fbo ? glm::vec4(1.0f, -1.0f, 0.0f, 1.0f) : glm::vec4(uv_max, 0.0f, 0.0f);
-    if (want != uv_now_) {
-        uv_now_ = want;
+    if (uv_max != uv_now_) {
+        uv_now_ = uv_max;
         std::vector<glm::vec2> uv(uvs_.size());
-        for (size_t i = 0; i < uv.size(); ++i) uv[i] = uvs_[i] * glm::vec2(want.x, want.y) + glm::vec2(want.z, want.w);
+        for (size_t i = 0; i < uv.size(); ++i) uv[i] = uvs_[i] * uv_max;
         glBindBuffer(GL_ARRAY_BUFFER, uv_vbo_);
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(uv.size() * sizeof(glm::vec2)), uv.data(), GL_STATIC_DRAW);
     }
