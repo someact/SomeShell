@@ -473,6 +473,14 @@ Built on Quickshell. It already ships modules for Hyprland, PipeWire audio, medi
 | Dock | Optional | Pinned apps, drag to reorder | ●● |
 | Installer | Packages, fonts, links with backups, rollback | Fresh machine test | ●● |
 
+> [!check] Installer (2026-12-22; the user: "start on the installer"; details are my defaults, any can change)
+> - One script, `./install.sh`, replaces the manual list in `CLAUDE.md`. It reads the machine first, shows what it found and what it would do, asks once, then works in steps: packages, fonts, machine settings, builds, links, services, colors, login parts, start. Safe to run again: what is done is skipped. `./install.sh <step…>` runs only those steps.
+> - `--dry-run` changes nothing and prints each command, `--check` only reports what is missing, `--yes` asks nothing, `--rollback` takes the links away and puts the old configs back.
+> - **Nothing is deleted.** A config in the way is moved to `<name>.pre-someshell` and noted in `~/.local/state/someshell/install.tsv`, which rollback reads. This includes the app files matugen writes over (GTK, fuzzel).
+> - **Hardware decides the packages:** Bluetooth, battery, external monitors, NVIDIA as the only GPU, a Qualcomm chip. Nothing is chosen by machine name.
+> - **Links come after everything that can fail:** the needed packages must be there and the Hyprland config must verify. If Hyprland reports errors after the reload, the links go back.
+> - It never installs a GPU driver, a login manager or an AUR helper, never replaces a running network manager, and never turns on a login theme or a group membership without asking.
+
 ## 7b. Decisions before code (2026-11-02)
 
 The user answered these; the rest are my proposed defaults, accepted by not changing them. Any can still change.

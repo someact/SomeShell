@@ -229,6 +229,14 @@ Decision in `SomeShell.md` section 4 ("wallpaper engine"). Scenes and videos fro
   - [x] Scenes on the tablet (`assets/` set through `wallpaper.assets`; scene `3787882265`, 5504×3040 ortho, cloud motion + water ripple). Fixed: a texture bound in a slot whose sampler names a combo (`"combo":"MASK"`, the opacity masks) never turned that combo on (`texture_combos` was parsed and unused), so masked effects ran over the whole picture (the frog and chair rippled); `ShaderCache::get` now takes the bound slots, switches their combos on unless the material sets them, and keys the cache by them (object materials and effect passes). Matches the project's preview now. Through the shell: chosen, drawn behind windows, real still. DSI-1 2880×1800: 60 fps 10–11 % CPU, GPU at its top clock (670 MHz; 378 paused); 30 fps 6 % / 433 MHz; 30 fps + scale 0.5 5 % / 305 MHz. somewall RSS 98 MB, anonymous 35 MB
   - [ ] Proposal (asked the user): zero-copy video on the tablet (DRM PRIME frames imported with `EGL_EXT_image_dma_buf_import`) to cut the upload cost
 
+## Installer (step 7, 2026-12-22)
+Decision in `SomeShell.md` section 7. `install.sh` in the repo's root.
+- [x] `install.sh`: detection, packages, Mitr, keyboard layouts, builds, links with backups, services, first colors, login parts, start; `--dry-run`, `--check`, `--rollback`
+- [x] Fresh Arch x86_64 (container, 2026-12-22): every package from the repositories, Mitr, both builds, the config verifies, links, first colors; old configs planted before are kept aside and come back with rollback, a reinstall after it keeps them aside again, a second run changes nothing, no network stops it before any link. Not seen there: services (no systemd), the login parts, a running session
+- [x] The desktop (already set up): `--check` found an old Quick Share helper, `./install.sh builds` rebuilt it, then all in place
+- [ ] Arch Linux ARM (the tablet): `--check`, then a run. All package names exist there (checked against its repositories; Bibata only in the AUR, as on plain Arch)
+- [ ] A real fresh machine or VM, up to the first login (user)
+
 ## Later steps
 - Step 7: lock screen, dock, settings window, installer (the overview moved up)
 - Step 8: GIFs, WARP, capture tools, game overlay, on-screen keyboard
