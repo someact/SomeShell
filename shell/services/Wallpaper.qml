@@ -8,8 +8,9 @@ import qs.core
 // The wallpapers and the colors made from them. One wallpaper on every
 // monitor (`mode` "all"), or each monitor its own ("each"). A wallpaper is a
 // picture (drawn by WallpaperWindow), a video file, or a Wallpaper Engine
-// folder (`scene` / `video` with `project.json`); the animated ones are drawn
-// by somewall (WallEngine: one per distinct animated wallpaper). The colors
+// folder (`scene` / `video` / `web` with `project.json`); the animated ones
+// are drawn by somewall, web pages by someweb (WallEngine: one per distinct
+// animated wallpaper). The colors
 // (matugen) come from one monitor's wallpaper (`colorsFrom`, empty = the
 // first monitor), through its still picture.
 // State: ~/.local/state/someshell/wall.json.
@@ -230,10 +231,18 @@ Singleton {
         if (missing.length && !stillProc.running) {
             stillProc.asked = stillProc.asked.concat(missing);
             stillProc.command = ["sh", "-c",
-                "outdir=\"$1\"; helper=\"$2\"; assets=\"$3\"; size=\"$4\"; shift 4; mkdir -p \"$outdir\"; " +
+                "outdir=\"$1\"; helper=\"$2\"; assets=\"$3\"; size=\"$4\"; web=\"$5\"; shift 5; mkdir -p \"$outdir\"; " +
                 "w=${size%x*}; h=${size#*x}; " +
                 "for p in \"$@\"; do " +
                 "h1=$(printf '%s %s' \"$p\" \"$size\" | cksum | awk '{print $1}'); out=\"$outdir/$h1.png\"; " +
+                // A web page: the picture someweb took of it once (takeShot); until
+                // then its preview, or a picture drawn without the GPU
+                "want=; if [ -f \"$p/project.json\" ] && jq -e '((.type // \"\") | ascii_downcase) == \"web\" or ((.type // \"\") == \"\" and ((.file // \"\") | test(\"[.]html?$\"; \"i\")))' \"$p/project.json\" >/dev/null 2>&1 && [ ! -s \"$out\" ]; then " +
+                "  want=\"$out\"; out=\"$outdir/$h1-preview.png\"; " +
+                "  prev=$(jq -r '.preview // empty' \"$p/project.json\"); " +
+                "  if [ ! -s \"$out\" ] && [ -n \"$prev\" ] && [ -f \"$p/$prev\" ]; then magick \"$p/$prev[0]\" \"$out\" 2>/dev/null; fi; " +
+                "  [ -s \"$out\" ] || { [ -x \"$web\" ] && timeout 40 \"$web\" --headless-shot \"$out\" --size \"$size\" \"$p\" >/dev/null 2>&1; }; " +
+                "fi; " +
                 "if [ ! -s \"$out\" ]; then " +
                 "  d=\"$p\"; [ -f \"$d\" ] && [ \"$(basename \"$d\")\" = \"project.json\" ] && d=\"$(dirname \"$d\")\"; " +
                 "  if [ -d \"$d\" ] && [ -f \"$d/project.json\" ]; then " +
@@ -259,8 +268,8 @@ Singleton {
                 "    || ffmpeg -y -loglevel error -i \"$p\" -frames:v 1 \"$out\" 2>/dev/null; " +
                 "  fi; " +
                 "fi; " +
-                "[ -s \"$out\" ] && printf '%s\\t%s\\n' \"$p\" \"$out\"; done",
-                "sh", Paths.cache + "/we-stills", root.helper, Config.wallpaper.assets, root.stillSize, ...missing];
+                "[ -s \"$out\" ] && printf '%s\\t%s\\t%s\\n' \"$p\" \"$out\" \"$want\"; done",
+                "sh", Paths.cache + "/we-stills", root.helper, Config.wallpaper.assets, root.stillSize, root.webHelper, ...missing];
             stillProc.running = true;
         }
     }
@@ -270,16 +279,79 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 const add = Object.assign({}, root.stills);
+                const want = Object.assign({}, root.wantShots);
                 for (const line of text.split("\n")) {
                     const parts = line.split("\t");
-                    if (parts.length === 2)
-                        add[parts[0]] = parts[1];
+                    if (parts.length !== 3)
+                        continue;
+                    add[parts[0]] = parts[1];
+                    if (parts[2])
+                        want[parts[0]] = parts[2];
                 }
                 root.stills = add;
+                root.wantShots = want;
             }
         }
         // Paths that came in while this one ran
         onExited: root.resolveStills()
+    }
+
+    // Web pages without a picture of their own yet: path → where it goes. The
+    // running page is asked for one once it has settled; an empty one (a page
+    // that shows nothing at first) is not kept.
+    property var wantShots: ({})
+    Timer {
+        interval: 6000
+        repeat: true
+        running: Object.keys(root.wantShots).some(p => root.webReady[p])
+        onTriggered: {
+            if (keepShot.running)
+                return;
+            for (const key in root.engines) {
+                const e = root.engines[key];
+                const to = root.wantShots[e.path];
+                if (!to || !e.web || !e.ready)
+                    continue;
+                e.send({ cmd: "shot", path: to + ".new.png", monitor: e.outputs[0] ?? root.colorsMonitor });
+                return;
+            }
+        }
+    }
+    readonly property var webReady: {
+        const out = {};
+        for (const key in engines)
+            if (engines[key].web && engines[key].ready)
+                out[engines[key].path] = true;
+        return out;
+    }
+    function shotTaken(p, shot) {
+        const to = wantShots[p];
+        if (!to || keepShot.running)
+            return;
+        keepShot.wall = p;
+        keepShot.to = to;
+        keepShot.command = ["sh", "-c", "s=$(magick \"$1\" -resize 64x64! -colorspace gray -format '%[fx:standard_deviation>0.01]' info:); " +
+            "if [ \"$s\" = 1 ]; then mv \"$1\" \"$2\"; else rm -f \"$1\"; exit 1; fi", "sh", shot, to];
+        keepShot.running = true;
+    }
+    Process {
+        id: keepShot
+        property string wall: ""
+        property string to: ""
+        property var tries: ({})
+        onExited: code => {
+            const n = tries[wall] = (tries[wall] ?? 0) + 1;
+            if (code !== 0 && n < 4)
+                return;
+            const want = Object.assign({}, root.wantShots);
+            delete want[wall];
+            root.wantShots = want;
+            if (code === 0) {
+                const add = Object.assign({}, root.stills);
+                add[wall] = to;
+                root.stills = add;
+            }
+        }
     }
 
     onStillPathChanged: {
@@ -390,14 +462,22 @@ Singleton {
         function onSchemeChanged() { if (!root.holding) root.recolor(); }
     }
 
-    // ── Animated wallpapers (somewall) ─────────────────────────────────
+    // ── Animated wallpapers (somewall, someweb) ─────────────────────────────────
 
     readonly property string helper: Paths.home + "/.local/lib/someshell/somewall"
+    readonly property string webHelper: Paths.home + "/.local/lib/someshell/someweb"
     property bool engineInstalled: false
+    property bool webInstalled: false
+    property bool enginesKnown: false
     Process {
         running: true
-        command: ["test", "-x", root.helper]
-        onExited: code => root.engineInstalled = code === 0
+        // Bit 1: somewall is missing, bit 2: someweb is
+        command: ["sh", "-c", "r=0; [ -x \"$1\" ] || r=1; [ -x \"$2\" ] || r=$((r + 2)); exit $r", "sh", root.helper, root.webHelper]
+        onExited: code => {
+            root.engineInstalled = !(code & 1);
+            root.webInstalled = !(code & 2);
+            root.enginesKnown = true;
+        }
     }
 
     // Which somewalls should run: key → { path, outputs }. One wallpaper on
@@ -405,7 +485,7 @@ Singleton {
     // in later). Each its own: one per animated wallpaper, on its monitors.
     readonly property var groups: {
         const out = {};
-        if (!file.loaded || !engineInstalled)
+        if (!file.loaded || !enginesKnown || (!engineInstalled && !webInstalled))
             return out;
         if (mode === "all") {
             if (isAnimatedPath(state.path) && !bad[state.path])
@@ -443,13 +523,15 @@ Singleton {
             if (next[key])
                 continue;
             const e = engineComp.createObject(root, {
-                helper: root.helper,
+                helper: root.engineInstalled ? root.helper : "",
+                webHelper: root.webInstalled ? root.webHelper : "",
                 path: groups[key].path,
                 outputs: groups[key].outputs
             });
             e.userPaused = Qt.binding(() => root.userPaused);
             e.failed.connect(root.engineFailed);
             e.gaveUp.connect(root.engineGaveUp);
+            e.shotTaken.connect(root.shotTaken);
             e.start();
             next[key] = e;
         }
@@ -474,6 +556,14 @@ Singleton {
     }
     function liveOn(monitor) {
         return !!liveMonitors[monitor];
+    }
+    // The left button on the empty desktop, for a web page that listens
+    function button(monitor, x, y, down) {
+        for (const key in engines) {
+            const e = engines[key];
+            if (!e.outputs.length || e.outputs.indexOf(monitor) >= 0)
+                e.button(monitor, x, y, down);
+        }
     }
     readonly property bool live: Object.keys(liveMonitors).length > 0
 
@@ -511,7 +601,7 @@ Singleton {
         if (key)
             WallSettings.setProp(targetPath(monitor), key, parseValue(value));
     }
-    // fit, speed, fps, scale, texres, or pause.<rule> ("default" removes it)
+    // fit, speed, fps, scale, texres, react, or pause.<rule> ("default" removes it)
     function setting(name, value, monitor) {
         const p = targetPath(monitor);
         const v = value === "default" ? null : parseValue(value);
@@ -536,7 +626,7 @@ Singleton {
         const list = [];
         for (const key in engines) {
             const e = engines[key];
-            list.push({ outputs: e.outputs, path: e.path, ready: e.ready, info: e.info, sent: e.sentPause, settings: e.settings });
+            list.push({ outputs: e.outputs, path: e.path, ready: e.ready, info: e.info, sent: e.sentPause, reacting: e.reacting, settings: e.settings });
         }
         return { bad: bad, mode: mode, colorsFrom: colorsMonitor, colors: path, still: stillPath, colored: colored, stills: stills, rules: WallPause.paused, user: userPaused, engines: list };
     }

@@ -229,17 +229,20 @@ Decision in `SomeShell.md` section 4 ("wallpaper engine"). Scenes and videos fro
   - [x] Scenes on the tablet (`assets/` set through `wallpaper.assets`; scene `3787882265`, 5504×3040 ortho, cloud motion + water ripple). Fixed: a texture bound in a slot whose sampler names a combo (`"combo":"MASK"`, the opacity masks) never turned that combo on (`texture_combos` was parsed and unused), so masked effects ran over the whole picture (the frog and chair rippled); `ShaderCache::get` now takes the bound slots, switches their combos on unless the material sets them, and keys the cache by them (object materials and effect passes). Matches the project's preview now. Through the shell: chosen, drawn behind windows, real still. DSI-1 2880×1800: 60 fps 10–11 % CPU, GPU at its top clock (670 MHz; 378 paused); 30 fps 6 % / 433 MHz; 30 fps + scale 0.5 5 % / 305 MHz. somewall RSS 98 MB, anonymous 35 MB
   - [ ] Proposal (asked the user): zero-copy video on the tablet (DRM PRIME frames imported with `EGL_EXT_image_dma_buf_import`) to cut the upload cost
 
-### More Wallpaper Engine formats (user, 2026-12-22: "research them and make support all"; research done, the order below is proposed, not agreed)
+### More Wallpaper Engine formats (user, 2026-12-22: "research them and make support all"; order agreed)
 Wallpaper Engine has four kinds: scene, video, web, application. Measured with its own samples (`projects/defaultprojects`, rendered headless next to their previews). `project.json` may have no `type`: go by `file` (`.json` scene, `.html` web, `.exe` application).
 - Works: video; 2D scenes made of images, effects, text, common particles. In the samples: beach, deep_space, dino_run, eagleflag, razer_bedroom, the Arona workshop scene
 - 3D models (`"model"` objects, `.mdl`) are not drawn: arsenal, audiophile, fantasticcar, techno do not load; demon_core, dna_fragment, neon_sunset, ricepod, retro miss their main part. Versions in the samples: MDLV0004, 0014, 0023. Lights are not drawn either
 - Puppet warp (characters with bones, also `.mdl`): not in the engine and no sample here, needs workshop items
 - SceneScript: only `update()` of single properties, on an ES5 engine (Duktape); no layers, input, media, audio or events
 - Audio response (`supportsaudioprocessing`), sound layers: none. shimmering_particles is drawn too bright
-- Web: listed as unsupported. QtWebEngine offscreen loads corsair_o_tron (about 376 MB in all) and stops at the missing `wallpaperRegisterAudioListener`: Wallpaper Engine's JS API has to be provided
+- Web: `someweb`, see A
 - Application: Windows programs, removed from the Workshop for malware (Wallpaper Engine 2.8.42)
-- [ ] A Web wallpapers · B 3D models and lights · C puppet warp · D SceneScript · E audio response · F particle and effect gaps
-- [ ] Decide: may wallpapers listen to what plays (the "No audio" decision was about playing sound); application wallpapers stay unsupported
+- [x] A Web wallpapers: `someweb` (`wall/web/`), the shell (kinds, engine choice, clicks, media, react), stills, install.sh. Tested on the desktop (DP-1) with the two Corsair samples and an API test page: every property type, fps, pause (frozen: 0 % CPU, the last frame stands), levels only while something plays, track and cover colors, mouse and a real click, render scale, swapping with a scene, a broken page (the previous wallpaper comes back), a killed page process, a second monitor added while it runs. Refused: files outside the folder (`..`, encoded, links, `/etc`), local servers, popups, microphone, location. About 290 MB in all; 12–15 % of one core for the samples at 60 fps
+  - [ ] Workshop web items (user looks for some): one with a visualizer (are the levels strong enough? `levels.cpp` has a gain of 2, only judged with a test tone), one with many settings
+  - [ ] On the tablet: speed, memory
+- [ ] B 3D models and lights · C puppet warp · D SceneScript · E audio response · F particle and effect gaps
+- [x] Decided (user, 2026-12-22): wallpapers may react to what plays, on by default; application wallpapers stay unsupported
 
 ## Installer (step 7, 2026-12-22)
 Decision in `SomeShell.md` section 7. `install.sh` in the repo's root.

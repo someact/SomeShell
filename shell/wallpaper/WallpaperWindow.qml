@@ -59,6 +59,16 @@ PanelWindow {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         pressAndHoldInterval: 700
+        // A web wallpaper under this window gets the left button too
+        property bool told: false
+        function tell(x, y, down) {
+            if (down || told)
+                Wallpaper.button(win.modelData.name, x, y, down);
+            told = down;
+        }
+        onPressed: mouse => { if (mouse.button === Qt.LeftButton && win.live) tell(mouse.x, mouse.y, true); }
+        onReleased: mouse => { if (mouse.button === Qt.LeftButton) tell(mouse.x, mouse.y, false); }
+        onCanceled: tell(mouseX, mouseY, false)
         onClicked: mouse => { if (mouse.button === Qt.RightButton) Ui.edit(); }
         onPressAndHold: Ui.edit()
     }

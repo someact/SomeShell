@@ -7,8 +7,8 @@ import qs.core
 // Wallpapers in the wallpaper folder (shell.json "wallpaper.folder", default
 // ~/Pictures/Wallpapers, subfolders included), listed when /wall or the
 // Wallpaper tab opens: pictures, videos, and Wallpaper Engine folders dropped
-// there as they came (lib/wallpapers.sh). Web and application wallpapers are
-// listed as "unsupported" and never chosen.
+// there as they came (lib/wallpapers.sh). Application wallpapers (Windows
+// programs) are listed as "unsupported" and never chosen.
 // Thumbnails are made once with ImageMagick into ~/.cache/someshell/thumbs,
 // so the picker never decodes a full-size image.
 Singleton {
@@ -18,7 +18,7 @@ Singleton {
     // The posters that ship with the shell are listed too
     readonly property string bundled: Quickshell.shellDir + "/assets/wallpapers"
     readonly property string thumbDir: Paths.cache + "/thumbs"
-    // { path, name, thumb, kind: image | video | scene | unsupported,
+    // { path, name, thumb, kind: image | video | scene | web | unsupported,
     //   preview: the picture the thumbnail is made from (maybe a gif), added: seconds }
     property var files: []
     // Thumbnails that exist, by path: each shows as soon as it is made

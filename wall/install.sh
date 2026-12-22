@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds and installs the wallpaper engine (videos and Wallpaper Engine
 # scenes) → ~/.local/lib/someshell/somewall. The shell starts it for an
-# animated wallpaper when it is there.
+# animated wallpaper when it is there. With Qt WebEngine installed it also
+# builds the web wallpaper helper → ~/.local/lib/someshell/someweb.
 #
 # Scenes need Wallpaper Engine's own assets/ folder (not part of this repo).
 # Found in the usual Steam paths; anywhere else, set it once:
@@ -39,6 +40,16 @@ cmake --build "$build"
 mkdir -p "$libdir"
 install -m 755 "$build/somewall" "$libdir/somewall"
 echo ":: installed $libdir/somewall"
+
+# Web wallpapers: optional, Qt WebEngine is large
+if [ -d "$(qmake6 -query QT_INSTALL_LIBS 2>/dev/null)/cmake/Qt6WebEngineQuick" ] && [ -d "$(qmake6 -query QT_INSTALL_LIBS)/cmake/LayerShellQt" ]; then
+    cmake -S "$here/web" -B "$build/web" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
+    cmake --build "$build/web"
+    install -m 755 "$build/web/someweb" "$libdir/someweb"
+    echo ":: installed $libdir/someweb"
+else
+    echo ":: web wallpapers left out: they need qt6-webengine and layer-shell-qt"
+fi
 
 if [ -n "$assets" ]; then
     [ -d "$assets/shaders" ] || { echo "not a Wallpaper Engine assets folder: $assets" >&2; exit 1; }

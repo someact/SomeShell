@@ -3,7 +3,9 @@ import Quickshell
 import Quickshell.Io
 import qs.core
 
-// One somewall: an animated wallpaper on some monitors (`outputs`, empty =
+// One somewall, or one someweb for a web page (they take the same commands;
+// which one is chosen here, and swapped when the next wallpaper needs the
+// other): an animated wallpaper on some monitors (`outputs`, empty =
 // every monitor). Made and ended by Wallpaper, one per distinct animated
 // wallpaper; a new wallpaper on the same monitors is a `load`, not a restart.
 // The wallpaper's own settings (WallSettings) go with the start or the load,
@@ -12,6 +14,11 @@ Scope {
     id: eng
 
     property string helper: ""
+    // someweb ("" = not installed), and whether it is the one running
+    property string webHelper: ""
+    property bool web: false
+    property bool swapping: false
+    signal shotTaken(string path, string file)
     property string path: ""
     property var outputs: []
     property bool userPaused: false
@@ -57,7 +64,8 @@ Scope {
             speed: settings.speed ?? 1,
             fps: fpsOf(settings),
             scale: scaleOf(settings),
-            texres: texresOf(settings)
+            texres: texresOf(settings),
+            react: settings.react ?? true
         };
     }
 
@@ -72,8 +80,15 @@ Scope {
             WallSettings.describe(path);
             return;
         }
+        web = WallSettings.isWeb(path);
+        const program = web ? webHelper : helper;
+        if (!program) {
+            // Not from inside the caller's loop over the engines
+            Qt.callLater(() => failed(path, web ? "web wallpapers need qt6-webengine and wall/install.sh" : "the wallpaper engine is not installed"));
+            return;
+        }
         const n = now();
-        const args = [helper, "--stdin-ipc", "--fps", String(n.fps), "--scale", String(n.scale),
+        const args = [program, "--stdin-ipc", "--fps", String(n.fps), "--scale", String(n.scale),
             "--fit", n.fit, "--speed", String(n.speed), "--texres", String(n.texres), "--hwdec", Config.wallpaper.hwdec || "auto"];
         if (Config.wallpaper.assets)
             args.push("--assets", Config.wallpaper.assets);
@@ -101,6 +116,19 @@ Scope {
             return;
         }
         waiting = "";
+        // The other program draws this one
+        if (WallSettings.isWeb(p) !== web || !proc.running) {
+            restart.stop();
+            crashes = 0;
+            if (!proc.running) {
+                start();
+            } else if (!swapping) {
+                swapping = true;
+                send({ cmd: "quit" });
+                proc.running = false;
+            }
+            return;
+        }
         const n = now();
         send({ cmd: "load", path: p, props: settings.props ?? {}, fit: n.fit, speed: n.speed, texres: n.texres });
         if (!sent || n.fps !== sent.fps)
@@ -171,6 +199,7 @@ Scope {
             send({ cmd: "scale", value: n.scale });
         sent = n;
         syncPause();
+        syncPage();
     }
     onSettingsChanged: applySettings()
     Connections {
@@ -178,6 +207,63 @@ Scope {
         function onFpsChanged() { eng.applySettings(); }
         function onScaleChanged() { eng.applySettings(); }
         function onTexresChanged() { eng.applySettings(); }
+    }
+
+    // ── Web pages: music, what plays, clicks ────────────────────────────
+
+    readonly property var wants: web && ready ? info.wants ?? [] : []
+    readonly property bool wantsAudio: wants.indexOf("audio") >= 0
+    readonly property bool wantsMedia: wants.indexOf("media") >= 0
+    // The page may hear the levels: it asked, the setting is on, and
+    // something plays (someweb listens only then, and keeps nothing)
+    readonly property bool reacting: wantsAudio && Config.wallpaper.react && (settings.react ?? true) && Audio.streams.length > 0
+    readonly property var mediaNow: wantsMedia ? {
+        cmd: "media",
+        state: !Media.active ? "stopped" : Media.playing ? "playing" : "paused",
+        title: Media.title, artist: Media.artist, album: Media.album,
+        kind: Media.active ? Media.kind : "", cover: Media.active ? Media.art : "",
+        duration: Media.length
+    } : null
+    property bool toldReact: false
+    function syncPage() {
+        if (!web || !ready)
+            return;
+        if (reacting !== toldReact) {
+            toldReact = reacting;
+            send({ cmd: "react", on: reacting });
+        }
+    }
+    function sendMedia() {
+        if (mediaNow && ready)
+            send(Object.assign({ position: Media.positionNow() }, mediaNow));
+    }
+    onReactingChanged: syncPage()
+    onMediaNowChanged: sendMedia()
+    // Only while a page shows what plays does the position tick
+    property bool watching: false
+    function watch() {
+        if (watching === wantsMedia)
+            return;
+        watching = wantsMedia;
+        Media.watchers += wantsMedia ? 1 : -1;
+    }
+    onWantsMediaChanged: watch()
+    Component.onDestruction: if (watching) Media.watchers--
+    Connections {
+        target: Media
+        enabled: eng.wantsMedia
+        function onPositionChanged() { eng.sendMedia(); }
+    }
+    // Another output: the levels come from there
+    Connections {
+        target: Audio
+        enabled: eng.wantsAudio
+        function onSinkChanged() { eng.send({ cmd: "output" }); }
+    }
+    // The left button on the empty desktop (WallpaperWindow is above the page)
+    function button(monitor, x, y, down) {
+        if (web && ready)
+            send({ cmd: "button", monitor: monitor, x: x, y: y, down: down });
     }
 
     // Pausing: the shell's rules with this wallpaper's own on top
@@ -222,8 +308,13 @@ Scope {
                 } catch (e) {
                     return;
                 }
+                // A page of before a swap has nothing to say any more
+                if (eng.swapping)
+                    return;
                 if (ev.event === "ready" || ev.event === "loaded" || ev.event === "status")
                     eng.info = ev;
+                if (ev.event === "shot" && ev.ok)
+                    eng.shotTaken(eng.path, ev.path);
                 if (ev.event === "error") {
                     eng.reason = ev.reason ?? "";
                 } else if (ev.event === "ready") {
@@ -231,7 +322,9 @@ Scope {
                     eng.everReady = true;
                     // A new somewall knows nothing: tell it every monitor's state
                     eng.sentPause = {};
+                    eng.toldReact = false;
                     eng.syncPause();
+                    eng.syncPage();
                 } else if (ev.event === "loaded") {
                     eng.ready = !!ev.ok;
                     if (!ev.ok)
@@ -240,12 +333,17 @@ Scope {
             }
         }
         stderr: SplitParser {
-            onRead: line => { if (line.trim()) console.log("somewall:", line); }
+            onRead: line => { if (line.trim()) console.log(eng.web ? "someweb:" : "somewall:", line); }
         }
         onExited: (code, status) => {
             eng.ready = false;
             if (eng.stopping)
                 return;
+            if (eng.swapping) {
+                eng.swapping = false;
+                eng.start();
+                return;
+            }
             // Ended before it was ready with an error: the wallpaper itself
             // did not load (somewall exits 1); no restart
             if (!eng.everReady && status === 0 && code !== 0) {

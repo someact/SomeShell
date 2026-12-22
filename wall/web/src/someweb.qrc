@@ -1,0 +1,6 @@
+<RCC>
+  <qresource prefix="/">
+    <file>Page.qml</file>
+    <file>api.js</file>
+  </qresource>
+</RCC>

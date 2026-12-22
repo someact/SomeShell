@@ -120,7 +120,7 @@ wanted_packages() {
         xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
         # what the builds step needs
         rust cmake ninja pkgconf gcc wayland wayland-protocols mesa lz4
-        freetype2 fontconfig duktape glm libarchive)
+        freetype2 fontconfig duktape glm libarchive qt6-webengine layer-shell-qt)
     pacman -Qq pulseaudio >/dev/null 2>&1 || MORE+=(pipewire-pulse)
     ((BLUETOOTH)) && MORE+=(bluez bluez-utils)
     ((DDC)) && MORE+=(ddcutil)
@@ -285,6 +285,9 @@ REBUILT=0
 step_builds() {
     say "Builds"
     build "animated wallpapers" somewall wall wall/install.sh
+    if [[ -d /usr/lib/cmake/Qt6WebEngineQuick && -d /usr/lib/cmake/LayerShellQt ]]; then
+        build "web wallpapers" someweb wall/web wall/install.sh
+    fi
     ((BLUETOOTH)) && build "Quick Share" someshell-share share share/install.sh
     if has zen-browser || has firefox; then
         local before=$REBUILT

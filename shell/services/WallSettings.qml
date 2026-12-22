@@ -7,7 +7,8 @@ import qs.core
 // Each wallpaper's own settings (~/.config/someshell/wallpapers.json), only
 // what differs from the defaults: the Wallpaper Engine properties (`props`),
 // `fit` (fill, fit, stretch, center), `speed`, `fps`, `scale` and `texres`
-// (texture resolution for scenes: 1, 2, 4; 0 = the shell's), `pause` rules that override wallpaper.pause. Keyed by the
+// (texture resolution for scenes: 1, 2, 4; 0 = the shell's), `react` (a web page may
+// move with the music; on), `pause` rules that override wallpaper.pause. Keyed by the
 // workshop id ("ws:<id>", so moving the folder or another machine keeps
 // them), else by the path. `describe(path)` reads project.json once (title,
 // kind, properties with their defaults); WallEngine waits for it.
@@ -35,6 +36,10 @@ Singleton {
         for (const p of infos[path]?.props ?? [])
             out[p.key] = p.value;
         return Object.assign(out, forPath(path).props ?? {});
+    }
+    // A web page (someweb draws it), known once project.json was read
+    function isWeb(path) {
+        return infos[path]?.type === "web" || /\.html?$/i.test(path);
     }
     function defaultOf(path, key) {
         return (infos[path]?.props ?? []).find(p => p.key === key)?.value;
@@ -72,8 +77,10 @@ Singleton {
 
     // A label for a property: Wallpaper Engine's own keys ("ui_browse_properties_scheme_color") in words
     function label(text) {
-        if (!text || !text.startsWith("ui_"))
-            return text || "";
+        // Authors put HTML in their labels
+        text = String(text ?? "").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").trim();
+        if (!text.startsWith("ui_"))
+            return text;
         const words = text.replace(/^ui_(browse_)?(properties_)?/, "").replace(/_/g, " ");
         return words.charAt(0).toUpperCase() + words.slice(1);
     }
@@ -108,9 +115,9 @@ Singleton {
         });
     }
 
-    // fit, speed, fps, scale, texres, colors ("picture", or "scheme": the colors
+    // fit, speed, fps, scale, texres, react, colors ("picture", or "scheme": the colors
     // from its `schemecolor`); the default value (or null) removes it
-    readonly property var defaults: ({ fit: "fill", speed: 1, fps: 0, scale: 0, texres: 0, colors: "picture" })
+    readonly property var defaults: ({ fit: "fill", speed: 1, fps: 0, scale: 0, texres: 0, colors: "picture", react: true })
     function setValue(path, name, value) {
         if (!(name in defaults))
             return;
@@ -194,10 +201,10 @@ Singleton {
         reader.command = ["sh", "-c",
             "for p in \"$@\"; do " +
             "if [ -f \"$p/project.json\" ]; then " +
-            "  jq -c --arg p \"$p\" '{path: $p, id: ((.workshopid // \"\") | tostring), title: (.title // \"\"), type: ((.type // \"\") | ascii_downcase), " +
-            "props: [(.general.properties // {}) | to_entries[] | {key, type: (.value.type // \"\"), text: (.value.text // .key), value: .value.value, " +
+            "  jq -c --arg p \"$p\" '(.general.localization // {}) as $l | ($l[\"en-us\"] // {}) as $en | {path: $p, id: ((.workshopid // \"\") | tostring), title: (.title // \"\"), type: (((.type // \"\") | ascii_downcase) as $t | if $t != \"\" then $t elif ((.file // \"\") | test(\"[.]html?$\"; \"i\")) then \"web\" else \"\" end), " +
+            "props: [(.general.properties // {}) | to_entries[] | {key, type: (.value.type // \"\"), text: ((.value.text // .key) as $x | $en[$x | tostring] // $x), value: .value.value, " +
             "min: .value.min, max: .value.max, step: .value.step, precision: .value.precision, fraction: .value.fraction, " +
-            "options: .value.options, condition: .value.condition, order: (.value.order // 0)}] | sort_by(.order)}' \"$p/project.json\" 2>/dev/null " +
+            "options: (.value.options | if type == \"array\" then map(.label as $x | .label = ($en[$x | tostring] // $x)) else . end), condition: .value.condition, order: (.value.order // 0)}] | sort_by(.order)}' \"$p/project.json\" 2>/dev/null " +
             "  || jq -cn --arg p \"$p\" '{path: $p}'; " +
             "else jq -cn --arg p \"$p\" '{path: $p}'; fi; done",
             "sh", ...asking];

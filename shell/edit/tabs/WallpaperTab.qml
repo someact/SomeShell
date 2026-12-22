@@ -13,7 +13,8 @@ import qs.services
 //   come from, the palette.
 //   Chosen: the wallpaper the library's monitor shows: its preview, title,
 //   Reset; Properties (Wallpaper Engine's own), Playback (fit; speed, frame
-//   rate, render scale for animated ones; texture resolution for scenes), Pause (each rule: the shell's, on
+//   rate, render scale for animated ones; texture resolution for scenes; React
+//   to music for web pages), Pause (each rule: the shell's, on
 //   or off). Every change records Undo first (Editor.record).
 Item {
     id: root
@@ -59,7 +60,7 @@ Item {
     property string query: ""
     property string sortBy: "name"
     readonly property var counts: {
-        const c = { all: 0, image: 0, video: 0, scene: 0 };
+        const c = { all: 0, image: 0, video: 0, scene: 0, web: 0 };
         for (const f of Wallpapers.files) {
             c.all++;
             if (c[f.kind] !== undefined)
@@ -94,11 +95,11 @@ Item {
     readonly property var info: WallSettings.infos[chosen] ?? null
     readonly property var entry: WallSettings.forPath(chosen)
     readonly property var values: WallSettings.propValues(chosen)
-    readonly property string kind: chosenFile?.kind ?? (Wallpaper.isImagePath(chosen) ? "image" : (info?.type === "scene" ? "scene" : "video"))
-    readonly property bool animated: kind === "scene" || kind === "video"
+    readonly property string kind: chosenFile?.kind ?? (Wallpaper.isImagePath(chosen) ? "image" : (info?.type === "scene" ? "scene" : WallSettings.isWeb(chosen) ? "web" : "video"))
+    readonly property bool animated: kind === "scene" || kind === "video" || kind === "web"
     readonly property var props: info?.props ?? []
     readonly property int changes: Object.keys(entry.props ?? {}).length + Object.keys(entry.pause ?? {}).length
-        + ["fit", "speed", "fps", "scale", "texres", "colors"].filter(k => entry[k] !== undefined).length
+        + ["fit", "speed", "fps", "scale", "texres", "colors", "react"].filter(k => entry[k] !== undefined).length
     onChosenChanged: {
         body.contentY = 0;
         if (Wallpaper.isAnimatedPath(chosen))
@@ -249,13 +250,13 @@ Item {
             height: 34
 
             Row {
+                id: chips
                 spacing: 4
                 Repeater {
-                    model: [["all", "", "All"], ["image", "image", "Pictures"], ["video", "movie", "Videos"], ["scene", "auto_awesome", "Scenes"]]
+                    model: [["all", "All"], ["image", "Pictures"], ["video", "Videos"], ["scene", "Scenes"], ["web", "Web"]]
                     Chip {
                         required property var modelData
-                        icon: modelData[1]
-                        label: modelData[2] + "  " + (root.counts[modelData[0]] ?? 0)
+                        label: modelData[1] + "  " + (root.counts[modelData[0]] ?? 0)
                         active: root.filter === modelData[0]
                         onClicked: root.filter = modelData[0]
                     }
@@ -266,7 +267,8 @@ Item {
                 spacing: 8
                 Field {
                     id: search
-                    width: 170
+                    // What the filters leave
+                    width: Math.max(90, Math.min(170, tools.width - chips.width - 132 - 2 * 8 - 8))
                     placeholder: "Search"
                     onEdited: t => root.query = t
                     Keys.onEscapePressed: event => {
@@ -425,7 +427,7 @@ Item {
                             color: Qt.rgba(0, 0, 0, 0.55)
                             Icon {
                                 anchors.centerIn: parent
-                                name: cell.modelData.kind === "scene" ? "auto_awesome" : cell.modelData.kind === "video" ? "movie" : "block"
+                                name: cell.modelData.kind === "scene" ? "auto_awesome" : cell.modelData.kind === "video" ? "movie" : cell.modelData.kind === "web" ? "language" : "block"
                                 filled: true
                                 size: 13
                                 color: "white"
@@ -593,7 +595,7 @@ Item {
                     caps: true
                     color: root.ink.mute
                     text: {
-                        const k = { image: "Picture", video: "Video", scene: "Scene", unsupported: "Not supported" }[root.kind] ?? "";
+                        const k = { image: "Picture", video: "Video", scene: "Scene", web: "Web page", unsupported: "Not supported" }[root.kind] ?? "";
                         const on = root.several ? (root.each ? root.usedOn(root.chosen).join(", ") : "All monitors") : "";
                         const ch = root.changes ? root.changes + (root.changes === 1 ? " change" : " changes") : "";
                         return [k, on, ch].filter(Boolean).join("  ·  ");
@@ -703,7 +705,7 @@ Item {
 
                 // ── Playback (a picture: only the fit) ──
                 Line {
-                    visible: root.shownSection === "playback"
+                    visible: root.shownSection === "playback" && root.kind !== "web"
                     label: "Fit"
                     changed: root.entry.fit !== undefined
                     IconChoice {
@@ -720,7 +722,7 @@ Item {
                     }
                 }
                 Line {
-                    visible: root.shownSection === "playback" && root.animated
+                    visible: root.shownSection === "playback" && root.animated && root.kind !== "web"
                     label: "Speed"
                     changed: root.entry.speed !== undefined
                     SetSlider {
@@ -779,6 +781,18 @@ Item {
                             .concat([1, 2, 4].map(n => ({ value: n, label: names[n] })))
                         value: root.entry.texres ?? 0
                         onPicked: v => root.setValue("texres", v)
+                    }
+                }
+
+                Line {
+                    visible: root.shownSection === "playback" && root.kind === "web"
+                    label: "React to music"
+                    changed: root.entry.react !== undefined
+                    Switch {
+                        c: root.ink
+                        anchors.verticalCenter: parent.verticalCenter
+                        checked: root.entry.react ?? true
+                        onToggled: on => root.setValue("react", on)
                     }
                 }
 
@@ -863,7 +877,8 @@ Item {
 
     // A Wallpaper Engine property, by its type: bool → switch, slider →
     // slider, combo → dropdown, color → swatch (opens chips and a hex field),
-    // textinput → field; a plain text is a caption
+    // textinput → field, file and directory → field with the path; a plain
+    // text or a group is a caption
     component PropLine: Column {
         id: pl
         property var prop
@@ -885,7 +900,7 @@ Item {
         }
 
         Line {
-            visible: pl.prop.type !== "text" && pl.prop.type !== "group"
+            visible: ["bool", "slider", "combo", "textinput", "color", "file", "directory"].indexOf(pl.prop.type) >= 0
             label: WallSettings.label(pl.prop.text)
             changed: pl.changed
             met: pl.met
@@ -923,10 +938,12 @@ Item {
                 onPicked: v => root.setProp(pl.prop.key, v)
             }
             Field {
-                visible: pl.prop.type === "textinput"
+                readonly property bool isPath: pl.prop.type === "file" || pl.prop.type === "directory"
+                visible: pl.prop.type === "textinput" || isPath
                 anchors.verticalCenter: parent.verticalCenter
                 enabled: pl.met
-                width: 220
+                width: isPath ? 300 : 220
+                placeholder: pl.prop.type === "file" ? "~/Pictures/…" : isPath ? "A folder" : ""
                 text: String(pl.value ?? "")
                 onAccepted: t => root.setProp(pl.prop.key, t)
             }
@@ -1005,7 +1022,7 @@ Item {
         }
         // A caption the author put between properties
         Txt {
-            visible: pl.prop.type === "text"
+            visible: pl.prop.type === "text" || pl.prop.type === "group"
             width: parent.width
             height: visible ? 32 : 0
             verticalAlignment: Text.AlignVCenter

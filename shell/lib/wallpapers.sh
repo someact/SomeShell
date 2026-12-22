@@ -3,12 +3,13 @@
 #   wallpapers.sh <folder>...
 # One line each, tab-separated: kind, path, name, picture for the thumbnail
 # (a Wallpaper Engine preview may be a gif), when it was added (seconds).
-#   kind  image | video | scene | unsupported
-#   path  the file, or the Wallpaper Engine folder (somewall loads the folder)
+#   kind  image | video | scene | web | unsupported
+#   path  the file, or the Wallpaper Engine folder (somewall or someweb loads the folder)
 # A Wallpaper Engine item is a folder with project.json (dropped into the
 # wallpaper folder as it came); nothing inside it is listed on its own.
-# Its kind comes from project.json "type": scene, video; web and
-# application wallpapers are "unsupported". Sound is never played.
+# Its kind comes from project.json "type": scene, video, web (without one,
+# from its file); application wallpapers (a Windows program) are
+# "unsupported". Sound is never played.
 set -u
 
 tab=$'\t'
@@ -20,7 +21,10 @@ while IFS= read -r -d '' pj; do
     we_dirs+=("$d")
     # One jq per folder: type, title, preview, file (tabs and newlines in a title become spaces)
     IFS=$tab read -r type title preview file < <(jq -r '[
-        ((.type // "scene") | ascii_downcase),
+        (((.type // "") | ascii_downcase) as $t | if $t != "" then $t
+            elif ((.file // "") | test("\\.html?$"; "i")) then "web"
+            elif ((.file // "") | test("\\.(mp4|webm|mkv|mov)$"; "i")) then "video"
+            elif ((.file // "") | test("\\.exe$"; "i")) then "application" else "scene" end),
         ((.title // "") | gsub("[\t\n\r]"; " ")),
         (.preview // ""),
         (.file // "")
@@ -36,6 +40,8 @@ while IFS= read -r -d '' pj; do
             if [ -n "$file" ] && [ -f "$d/$file" ]; then kind=video; else kind=unsupported; fi
             # No preview picture: the video's own frame
             [ -n "$pic" ] || pic="$d/$file" ;;
+        web)
+            if [ -f "$d/${file:-index.html}" ]; then kind=web; else kind=unsupported; fi ;;
         *) kind=unsupported ;;
     esac
     printf '%s\t%s\t%s\t%s\t%s\n' "$kind" "$d" "$title" "$pic" "$(stat -L -c %Y "$pj" 2>/dev/null || echo 0)"

@@ -118,6 +118,9 @@ Singleton {
                 // (large pictures kept smaller in memory)
                 property int texres: 1
                 property string hwdec: "auto"
+                // Wallpapers may move with the music: levels of what plays, only
+                // while one asks for them and something plays; nothing is kept
+                property bool react: true
                 // When an animated wallpaper stops (per monitor)
                 property JsonObject pause: JsonObject {
                     property bool fullscreen: true   // a fullscreen window or a game
