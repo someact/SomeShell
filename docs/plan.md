@@ -239,8 +239,10 @@ Wallpaper Engine has four kinds: scene, video, web, application. Measured with i
 - Web: `someweb`, see A
 - Application: Windows programs, removed from the Workshop for malware (Wallpaper Engine 2.8.42)
 - [x] A Web wallpapers: `someweb` (`wall/web/`), the shell (kinds, engine choice, clicks, media, react), stills, install.sh. Tested on the desktop (DP-1) with the two Corsair samples and an API test page: every property type, fps, pause (frozen: 0 % CPU, the last frame stands), levels only while something plays, track and cover colors, mouse and a real click, render scale, swapping with a scene, a broken page (the previous wallpaper comes back), a killed page process, a second monitor added while it runs. Refused: files outside the folder (`..`, encoded, links, `/etc`), local servers, popups, microphone, location. About 290 MB in all; 12–15 % of one core for the samples at 60 fps
-  - [ ] Workshop web items (user looks for some): one with a visualizer (are the levels strong enough? `levels.cpp` has a gain of 2, only judged with a test tone), one with many settings
+  - [x] Workshop web items from the user: `3830732662` (YoRHa Terminal: menus, clicks, track with cover, about 60 settings; its media buttons and hardware numbers need the author's own Windows helper on 127.0.0.1, which we do not reach) and `3857284813` (SilverPalace, a 4K60 VP9 video in a page: three CPU cores, 12 % with GPU decoding: `QTWEBENGINE_FORCE_USE_GBM=1` on NVIDIA plus Chromium's VA-API features; `--hwdec none` or a crash turns it off)
+  - [ ] Judge the visualizer with real music by eye (user); on paper a quiet track peaks at 0.2–0.4
   - [ ] On the tablet: speed, memory
+- Workshop scenes from the user (2026-12-22), rendered next to their previews: `3844648488` (Marin, snow) good. `3857984667` (Frieren) shows its parts laid out as in the texture: puppet warp, the test for C. `3854448174` (Drunken Goddess) has its background but no character (scripts, D). `3857329793` (Femme Soul) is nearly all white: look at its log first
 - [ ] B 3D models and lights · C puppet warp · D SceneScript · E audio response · F particle and effect gaps
 - [x] Decided (user, 2026-12-22): wallpapers may react to what plays, on by default; application wallpapers stay unsupported
 

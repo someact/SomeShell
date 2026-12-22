@@ -89,7 +89,9 @@ Scope {
         }
         const n = now();
         const args = [program, "--stdin-ipc", "--fps", String(n.fps), "--scale", String(n.scale),
-            "--fit", n.fit, "--speed", String(n.speed), "--texres", String(n.texres), "--hwdec", Config.wallpaper.hwdec || "auto"];
+            "--fit", n.fit, "--speed", String(n.speed), "--texres", String(n.texres), "--hwdec",
+            // A page that crashed may have the GPU's video decoding to blame
+            web && crashes > 0 ? "none" : Config.wallpaper.hwdec || "auto"];
         if (Config.wallpaper.assets)
             args.push("--assets", Config.wallpaper.assets);
         if (outputs.length)

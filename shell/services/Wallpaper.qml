@@ -297,11 +297,12 @@ Singleton {
     }
 
     // Web pages without a picture of their own yet: path → where it goes. The
-    // running page is asked for one once it has settled; an empty one (a page
+    // running page is asked for one once it has settled (some open with a boot
+    // screen); an empty one (a page
     // that shows nothing at first) is not kept.
     property var wantShots: ({})
     Timer {
-        interval: 6000
+        interval: 20000
         repeat: true
         running: Object.keys(root.wantShots).some(p => root.webReady[p])
         onTriggered: {
@@ -357,7 +358,7 @@ Singleton {
     onStillPathChanged: {
         if (!stillPath)
             return;
-        tone.running = true;
+        tone.measure();
         if (pendingRecolor) {
             pendingRecolor = false;
             recolorNow();
@@ -370,7 +371,21 @@ Singleton {
     // light one, whatever the theme mode (Theme.onWall)
     Process {
         id: tone
-        command: ["magick", root.stillPath + "[0]", "-resize", "64x64!", "-colorspace", "gray", "-format", "%[fx:mean]", "info:"]
+        // The command is made when a run starts: in the change handler a
+        // binding still had the path before, empty at the start, and magick
+        // then waited on "[0]" for ever
+        property string image: ""
+        function measure() {
+            if (running)
+                return;
+            image = root.stillPath;
+            if (!image)
+                return;
+            command = ["magick", image + "[0]", "-resize", "64x64!", "-colorspace", "gray", "-format", "%[fx:mean]", "info:"];
+            running = true;
+        }
+        // Another wallpaper came while it ran
+        onExited: if (image !== root.stillPath) measure()
         stdout: StdioCollector {
             onStreamFinished: {
                 const v = parseFloat(text);

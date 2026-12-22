@@ -14,6 +14,7 @@
 #include "host.hpp"
 
 #include <QCommandLineParser>
+#include <QFile>
 #include <QGuiApplication>
 #include <QtWebEngineQuick/qtwebenginequickglobal.h>
 
@@ -22,6 +23,7 @@
 
 int main(int argc, char **argv) {
     Options o;
+    bool gpuVideo = true;
     for (int i = 1; i < argc; i++) {
         const QString a = QString::fromLocal8Bit(argv[i]);
         auto next = [&] { return i + 1 < argc ? QString::fromLocal8Bit(argv[++i]) : QString(); };
@@ -39,7 +41,8 @@ int main(int argc, char **argv) {
             const auto wh = next().split('x');
             if (wh.size() == 2 && wh[0].toInt() > 0 && wh[1].toInt() > 0) o.size = {wh[0].toInt(), wh[1].toInt()};
         }
-        else if (a == "--assets" || a == "--fit" || a == "--speed" || a == "--texres" || a == "--hwdec") next();
+        else if (a == "--assets" || a == "--fit" || a == "--speed" || a == "--texres") next();
+        else if (a == "--hwdec") gpuVideo = next() != "none";
         else if (a.startsWith("--")) { std::fprintf(stderr, "someweb: unknown option %s\n", argv[i]); return 2; }
         else o.path = a;
     }
@@ -59,11 +62,21 @@ int main(int argc, char **argv) {
     QByteArray flags = "--blink-settings=allowUniversalAccessFromFileURLs=true";
     if (o.shot.isEmpty()) {
         qputenv("QT_QPA_PLATFORM", "wayland");
+        if (gpuVideo) {
+            // Videos in a page decoded by the GPU (a 4K60 one took three CPU
+            // cores). On NVIDIA that needs GBM buffers, which Qt leaves off,
+            // and nvidia-vaapi-driver; without them Chromium uses the CPU.
+            flags += " --ignore-gpu-blocklist --enable-features=AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL,"
+                     "VaapiOnNvidiaGPUs,VaapiIgnoreDriverChecks";
+            if (QFile::exists("/proc/driver/nvidia/version")) qputenv("QTWEBENGINE_FORCE_USE_GBM", "1");
+        }
     } else {
         // One picture without a window: no screen, no GPU
         qputenv("QT_QPA_PLATFORM", "offscreen");
         flags += " --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader";
     }
+    // More switches for a test
+    flags += " " + qgetenv("SOMEWEB_FLAGS");
     qputenv("QTWEBENGINE_CHROMIUM_FLAGS", flags);
 
     QtWebEngineQuick::initialize();
