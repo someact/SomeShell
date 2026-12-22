@@ -105,6 +105,14 @@ SceneObject::~SceneObject() {
     }
 }
 
+void Scene::free_big_fx() {
+    for (auto& [size, t] : big_fx_) {
+        glDeleteFramebuffers(2, t.fbo);
+        glDeleteTextures(2, t.tex);
+    }
+    big_fx_.clear();
+}
+
 Scene::~Scene() {
     unload();
     if (quad_vbo_) glDeleteBuffers(1, &quad_vbo_);
@@ -135,6 +143,7 @@ void Scene::set_assets_dir(const fs::path& assets_dir) {
 
 void Scene::unload() {
     objects_.clear();
+    free_big_fx();
     direct_video_.reset();
     direct_image_ = nullptr;
     if (shader_cache_) shader_cache_->clear();
@@ -186,8 +195,19 @@ void Scene::set_user_property(const std::string& key, const Json& val) {
     refresh_user_properties();
 }
 
+void Scene::refresh_puppet_layers(SceneObject& obj) {
+    for (size_t i = 0; i < obj.puppet_layers.size(); ++i) {
+        auto& l = obj.puppet_layers[i];
+        const auto& b = obj.puppet_layer_binds[i];
+        l.visible = resolve_binding(b[0]).as_bool(true);
+        l.blend = resolve_binding(b[1]).as_float(1.0f);
+        l.rate = resolve_binding(b[2]).as_float(1.0f);
+    }
+}
+
 void Scene::refresh_user_properties() {
     for (auto& obj : objects_) {
+        refresh_puppet_layers(obj);
         if (!obj.visible_bind.user_key.empty()) {
             obj.visible = resolve_binding(obj.visible_bind).as_bool(obj.visible);
         }
@@ -462,6 +482,8 @@ bool Scene::load_scene(const Json& /*proj_json*/, const std::string& scene_file)
             if (!mtxt) continue;
             Json model_j = Json::parse(*mtxt);
             if (model_j["fullscreen"].as_bool(false)) obj.fullscreen = true;
+            obj.passthrough = model_j["passthrough"].as_bool(false);
+            if (obj.passthrough && obj.fullscreen) obj.copy_background = true;
 
             std::string mat_path = model_j["material"].as_string();
             auto mat_txt = vfs_.read_text(mat_path);
@@ -484,7 +506,7 @@ bool Scene::load_scene(const Json& /*proj_json*/, const std::string& scene_file)
             if (is_ortho_) combos["SCENE_ORTHO"] = 1;
 
             for (const auto& tj : pass0["textures"].as_array()) {
-                if (tj.is_string() && !tj.as_string().empty()) {
+                if (tj.is_string() && !tj.as_string().empty() && tj.as_string() != "_rt_FullFrameBuffer") {
                     obj.textures.push_back(tex_cache_->load(tj.as_string()));
                 } else {
                     obj.textures.push_back(nullptr);
@@ -512,6 +534,29 @@ bool Scene::load_scene(const Json& /*proj_json*/, const std::string& scene_file)
                 if (obj.size.x <= 0.0f || obj.size.y <= 0.0f) {
                     obj.size = glm::vec2(model_j["width"].as_float(static_cast<float>(t0->img_width)),
                                          model_j["height"].as_float(static_cast<float>(t0->img_height)));
+                }
+            }
+
+            if (std::string mdl = model_j["puppet"].as_string(); !mdl.empty()) {
+                auto data = vfs_.read_bytes(mdl);
+                auto puppet = std::make_unique<Puppet>();
+                if (data && puppet->load(*data, mdl)) {
+                    combos["SKINNING"] = 1;
+                    combos["BONECOUNT"] = puppet->bone_count();
+                    obj.puppet = std::move(puppet);
+                    for (const auto& lj : oj["animationlayers"].as_array()) {
+                        PuppetLayer l;
+                        l.animation = lj["animation"].as_int();
+                        l.additive = lj["additive"].as_bool(false);
+                        obj.puppet_layers.push_back(l);
+                        obj.puppet_layer_binds.push_back({parse_binding(lj["visible"]), parse_binding(lj["blend"]), parse_binding(lj["rate"])});
+                    }
+                    refresh_puppet_layers(obj);
+                } else {
+                    // Its picture is only the cut parts side by side: nothing
+                    // is better than that
+                    std::cerr << "[scene] left out: " << obj.name << "\n";
+                    continue;
                 }
             }
 
@@ -921,6 +966,16 @@ void Scene::render_video_or_image(int fb_w, int fb_h, GLuint tex_id, int tex_w, 
 void Scene::render_scene(int fb_w, int fb_h) {
     ensure_fbos(fb_w, fb_h);
 
+    // Sizes nothing asked for in a while (another monitor or scale, a layer
+    // turned off) are given back
+    ++frame_;
+    for (auto it = big_fx_.begin(); it != big_fx_.end();) {
+        if (frame_ - it->second.used < 600) { ++it; continue; }
+        glDeleteFramebuffers(2, it->second.fbo);
+        glDeleteTextures(2, it->second.tex);
+        it = big_fx_.erase(it);
+    }
+
     glBindFramebuffer(GL_FRAMEBUFFER, main_fbo_);
     glViewport(0, 0, fb_w, fb_h);
     glDisable(GL_DEPTH_TEST);
@@ -1000,18 +1055,21 @@ void Scene::render_scene(int fb_w, int fb_h) {
 void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm::mat4& proj, int fb_w, int fb_h) {
     if (!obj.shader) return;
 
+    // Check if object has active multi-pass effects
+    bool has_fx = false;
+    for (const auto& fx : obj.effects) {
+        if (fx.visible && !fx.passes.empty()) { has_fx = true; break; }
+    }
+    // What is behind it, put through its effects: without any it changes
+    // nothing. Only the fullscreen kind is drawn so far
+    if (obj.passthrough && (!has_fx || !obj.fullscreen)) return;
+
     // Copy current framebuffer when shader uses BLENDMODE or copybackground
     if (obj.color_blend_mode > 0 || obj.copy_background) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, main_fbo_);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, copy_fbo_);
         glBlitFramebuffer(0, 0, fb_w, fb_h, 0, 0, fb_w, fb_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
         glBindFramebuffer(GL_FRAMEBUFFER, main_fbo_);
-    }
-
-    // Check if object has active multi-pass effects
-    bool has_fx = false;
-    for (const auto& fx : obj.effects) {
-        if (fx.visible && !fx.passes.empty()) { has_fx = true; break; }
     }
 
     // If fullscreen with effects & copybackground (like filmgrain), start from copy_tex_!
@@ -1113,7 +1171,9 @@ void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm
 
     glm::mat4 model = glm::translate(glm::mat4(1.0f), pos)
                     * make_euler_xyz(obj.angles)
-                    * glm::scale(glm::mat4(1.0f), glm::vec3(sz.x * obj.scale.x, sz.y * obj.scale.y, obj.scale.z));
+                    // The corners are in pixels around the center, as a puppet's
+                    // mesh: shaders read a_Position as that
+                    * glm::scale(glm::mat4(1.0f), obj.scale);
     glm::mat4 mvp = proj * view * model;
 
     // Texture padding UV ratio (e.g. 411x326 inside 512x512 POT texture)
@@ -1132,14 +1192,36 @@ void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm
         GLuint src_tex = active_tex0;
         bool src_is_fbo = false;
         int dst_idx = 0;
+        const GLuint* fbo = fx_fbo_;
+        const GLuint* tex = fx_tex_;
+        int fx_w = fb_w, fx_h = fb_h;
+        if (t0 && is_ortho_ && !obj.fullscreen) {
+            // As many pixels as it takes on the screen, never more than it has
+            const float px = static_cast<float>(fb_h) / std::max(1.0f, ortho_h_) * std::max(1.0f, cam_zoom_);
+            const glm::vec2 shown = obj.puppet ? glm::vec2(t0->img_width, t0->img_height) : sz;
+            const int w = std::min(t0->img_width, static_cast<int>(std::ceil(shown.x * std::abs(obj.scale.x) * px)));
+            const int h = std::min(t0->img_height, static_cast<int>(std::ceil(shown.y * std::abs(obj.scale.y) * px)));
+            if (w > 0 && h > 0 && (w > fb_w + fb_w / 20 || h > fb_h + fb_h / 20)) {
+                auto& t = big_fx_[{w, h}];
+                if (!t.fbo[0]) {
+                    create_fbo_target(t.fbo[0], t.tex[0], w, h);
+                    create_fbo_target(t.fbo[1], t.tex[1], w, h);
+                }
+                t.used = frame_;
+                fbo = t.fbo;
+                tex = t.tex;
+                fx_w = w;
+                fx_h = h;
+            }
+        }
         glm::mat4 fx_mvp = glm::ortho(-0.5f, 0.5f, -0.5f, 0.5f, -1.0f, 1.0f);
 
         for (const auto& fx : obj.effects) {
             if (!fx.visible) continue;
             for (const auto& pass : fx.passes) {
                 if (!pass.shader) continue;
-                glBindFramebuffer(GL_FRAMEBUFFER, fx_fbo_[dst_idx]);
-                glViewport(0, 0, fb_w, fb_h);
+                glBindFramebuffer(GL_FRAMEBUFFER, fbo[dst_idx]);
+                glViewport(0, 0, fx_w, fx_h);
                 glDisable(GL_BLEND);
                 glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
                 glClear(GL_COLOR_BUFFER_BIT);
@@ -1205,7 +1287,7 @@ void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm
                 glDrawArrays(GL_TRIANGLES, 0, 6);
                 glBindVertexArray(0);
 
-                src_tex = fx_tex_[dst_idx];
+                src_tex = tex[dst_idx];
                 src_is_fbo = true;
                 dst_idx = 1 - dst_idx;
             }
@@ -1221,13 +1303,14 @@ void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm
     float q_v_top = active_tex0_is_fbo ? 1.0f : 0.0f;
     float q_v_bot = active_tex0_is_fbo ? 0.0f : v_max;
     float q_u_rgt = active_tex0_is_fbo ? 1.0f : u_max;
+    const float hx = sz.x * 0.5f, hy = sz.y * 0.5f;
     const float verts[] = {
-        -0.5f,  0.5f, 0.0f, 0.0f,    q_v_top,
-         0.5f,  0.5f, 0.0f, q_u_rgt, q_v_top,
-         0.5f, -0.5f, 0.0f, q_u_rgt, q_v_bot,
-        -0.5f,  0.5f, 0.0f, 0.0f,    q_v_top,
-         0.5f, -0.5f, 0.0f, q_u_rgt, q_v_bot,
-        -0.5f, -0.5f, 0.0f, 0.0f,    q_v_bot,
+        -hx,  hy, 0.0f, 0.0f,    q_v_top,
+         hx,  hy, 0.0f, q_u_rgt, q_v_top,
+         hx, -hy, 0.0f, q_u_rgt, q_v_bot,
+        -hx,  hy, 0.0f, 0.0f,    q_v_top,
+         hx, -hy, 0.0f, q_u_rgt, q_v_bot,
+        -hx, -hy, 0.0f, 0.0f,    q_v_bot,
     };
     glBindBuffer(GL_ARRAY_BUFFER, quad_vbo_);
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
@@ -1299,6 +1382,14 @@ void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm
         glActiveTexture(GL_TEXTURE4);
         glBindTexture(GL_TEXTURE_2D, copy_tex_);
         obj.shader->set_int("g_Texture4", 4);
+    }
+
+    if (obj.puppet) {
+        const auto& bones = obj.puppet->pose(obj.puppet_layers, time_sec_);
+        if (GLint l = obj.shader->loc("g_Bones[0]"); l >= 0)
+            glUniformMatrix4x3fv(l, static_cast<GLsizei>(bones.size()), GL_FALSE, glm::value_ptr(bones[0]));
+        obj.puppet->draw(active_tex0_is_fbo, glm::vec2(u_max, v_max));
+        return;
     }
 
     glBindVertexArray(quad_vao_);

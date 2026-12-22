@@ -56,6 +56,7 @@ add_executable(somewall
     src/script.cpp
     src/text.cpp
     src/particles.cpp
+    src/puppet.cpp
     src/scene.cpp
     src/wayland.cpp
     ${PROTO_SRCS}

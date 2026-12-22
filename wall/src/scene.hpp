@@ -2,6 +2,7 @@
 
 #include "json.hpp"
 #include "particles.hpp"
+#include "puppet.hpp"
 #include "script.hpp"
 #include "shader.hpp"
 #include "tex.hpp"
@@ -10,6 +11,7 @@
 #include "video.hpp"
 
 #include <GL/gl.h>
+#include <array>
 #include <filesystem>
 #include <glm/glm.hpp>
 #include <map>
@@ -60,6 +62,7 @@ struct SceneObject {
     int color_blend_mode = 0;
     bool copy_background = false;
     bool fullscreen = false;
+    bool passthrough = false; // shows what is behind it (compose and fullscreen layers)
     std::string alignment = "center";
 
     PropBinding color_bind;
@@ -74,6 +77,11 @@ struct SceneObject {
     std::map<std::string, std::string> user_shader_values;
     std::vector<ImageEffect> effects;
     bool animated_sprite = false;
+    // An image cut into parts that move with bones: drawn as this mesh
+    // instead of a rectangle
+    std::unique_ptr<Puppet> puppet;
+    std::vector<PuppetLayer> puppet_layers;
+    std::vector<std::array<PropBinding, 3>> puppet_layer_binds; // visible, blend, rate
     float sprite_time = 0.0f;
 
     // Particle-specific
@@ -157,6 +165,7 @@ private:
     Json resolve_binding(const PropBinding& b) const;
     PropBinding parse_binding(const Json& j) const;
     void refresh_user_properties();
+    void refresh_puppet_layers(SceneObject& obj);
 
     void ensure_common_gl();
     void ensure_fbos(int w, int h);
@@ -241,6 +250,16 @@ private:
     GLuint copy_fbo_ = 0, copy_tex_ = 0;
     GLuint fx_fbo_[2] = {0, 0};
     GLuint fx_tex_[2] = {0, 0};
+    // The same for pictures larger than the screen (a puppet's cut parts, a
+    // wide background), so effects do not cost their sharpness: by size
+    struct FxTargets {
+        GLuint fbo[2] = {0, 0};
+        GLuint tex[2] = {0, 0};
+        uint64_t used = 0; // frame_ when last drawn into
+    };
+    uint64_t frame_ = 0;
+    std::map<std::pair<int, int>, FxTargets> big_fx_;
+    void free_big_fx();
     GLuint bloom_fbo_[2] = {0, 0};
     GLuint bloom_tex_[2] = {0, 0};
 };

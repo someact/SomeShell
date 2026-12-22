@@ -419,6 +419,10 @@ CompiledShader* ShaderCache::get(const std::string& shader_name, const std::map<
     glBindAttribLocation(prog, 3, "a_TexCoordC2");
     glBindAttribLocation(prog, 4, "a_TexCoordVec4C1");
     glBindAttribLocation(prog, 5, "a_Normal");
+    // Puppets (puppet.cpp)
+    glBindAttribLocation(prog, 6, "a_Tangent4");
+    glBindAttribLocation(prog, 7, "a_BlendIndices");
+    glBindAttribLocation(prog, 8, "a_BlendWeights");
 
     glLinkProgram(prog);
     glDeleteShader(vs);

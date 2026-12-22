@@ -233,7 +233,7 @@ Decision in `SomeShell.md` section 4 ("wallpaper engine"). Scenes and videos fro
 Wallpaper Engine has four kinds: scene, video, web, application. Measured with its own samples (`projects/defaultprojects`, rendered headless next to their previews). `project.json` may have no `type`: go by `file` (`.json` scene, `.html` web, `.exe` application).
 - Works: video; 2D scenes made of images, effects, text, common particles. In the samples: beach, deep_space, dino_run, eagleflag, razer_bedroom, the Arona workshop scene
 - 3D models (`"model"` objects, `.mdl`) are not drawn: arsenal, audiophile, fantasticcar, techno do not load; demon_core, dna_fragment, neon_sunset, ricepod, retro miss their main part. Versions in the samples: MDLV0004, 0014, 0023. Lights are not drawn either
-- Puppet warp (characters with bones, also `.mdl`): not in the engine and no sample here, needs workshop items
+- Puppet warp (characters with bones, also `.mdl`): see C
 - SceneScript: only `update()` of single properties, on an ES5 engine (Duktape); no layers, input, media, audio or events
 - Audio response (`supportsaudioprocessing`), sound layers: none. shimmering_particles is drawn too bright
 - Web: `someweb`, see A
@@ -242,8 +242,13 @@ Wallpaper Engine has four kinds: scene, video, web, application. Measured with i
   - [x] Workshop web items from the user: `3830732662` (YoRHa Terminal: menus, clicks, track with cover, about 60 settings; its media buttons and hardware numbers need the author's own Windows helper on 127.0.0.1, which we do not reach) and `3857284813` (SilverPalace, a 4K60 VP9 video in a page: three CPU cores, 12 % with GPU decoding: `QTWEBENGINE_FORCE_USE_GBM=1` on NVIDIA plus Chromium's VA-API features; `--hwdec none` or a crash turns it off)
   - [ ] Judge the visualizer with real music by eye (user); on paper a quiet track peaks at 0.2–0.4
   - [ ] On the tablet: speed, memory
-- Workshop scenes from the user (2026-12-22), rendered next to their previews: `3844648488` (Marin, snow) good. `3857984667` (Frieren) shows its parts laid out as in the texture: puppet warp, the test for C. `3854448174` (Drunken Goddess) has its background but no character (scripts, D). `3857329793` (Femme Soul) is nearly all white: look at its log first
-- [ ] B 3D models and lights · C puppet warp · D SceneScript · E audio response · F particle and effect gaps
+- Workshop scenes from the user (2026-12-22), rendered next to their previews: `3844648488` (Marin, snow) good. `3857984667` (Frieren) good since C. `3854448174` (Drunken Goddess) has its background but no character (scripts, D). `3857329793` (Femme Soul): character and background good since C, the rest is the next task
+- [x] C Puppet warp: `wall/src/puppet.cpp` (the file format is at the top of `puppet.hpp`): mesh, bones, animation layers (blend, additive, rate, user properties), skinning in the wallpaper's own shaders, effects under the mesh. Tested on the desktop with Frieren (9 puppets, MDLV0023) and Femme Soul (MDLV0026), headless and through the shell: about 5 % CPU at 60 fps (9 % right after loading), 0 % paused; 750 broken files under ASan without a crash; the other scenes unchanged
+  - Not covered, no sample here: objects attached to a bone (`attachment`), the bones' own physics, blend in/out, puppets with more than one mesh. A puppet that is not understood is left out, with a line in the log. `mirror` and `single` animations were only tested by changing a `loop` file
+  - [ ] On the tablet: speed
+- [ ] Femme Soul, what is left: objects inside a parent (`parent`: a black bar and the clock are misplaced), compose layers with effects (`_rt_FullFrameBuffer`; left out for now, they drew a white sheet), three effects whose shaders do not compile (gaussian, cutout_vignette, rounded_mask)
+- [ ] D SceneScript · E audio response · F particle and effect gaps
+- [ ] B 3D models and lights (later). Another test: `3589454154` (Saturn: 3D, scripts, nested parents), white for now
 - [x] Decided (user, 2026-12-22): wallpapers may react to what plays, on by default; application wallpapers stay unsupported
 
 ## Installer (step 7, 2026-12-22)
