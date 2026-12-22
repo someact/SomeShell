@@ -258,7 +258,9 @@ Wallpaper Engine has four kinds: scene, video, web, application. Measured with i
 - [x] D SceneScript (2026-12-22): `script.cpp` (QuickJS-ng in place of Duktape), `script_api.hpp` (`thisLayer`, `thisScene`, `engine`, `input`, `localStorage`, effects, materials, particles, animation layers, bones, layers made and removed by scripts), `cover.cpp` (the track's cover), the shell sends clicks and the track to scenes that listen
   - Checked: an API test scene (89 checks), 19 hostile scripts (endless loops, memory, tampering) under ASan, the workshop scenes, the stock scenes against the engine before; through the shell with real clicks and a test player: Frieren (clock, song and cover, a click on the ruby), Femme Soul (clock, song), Drunken Goddess (poses, backgrounds, a click); Femme Soul's date on hover and click only headless. 5 to 9 % CPU at 60 fps, 0 % paused
   - Not covered: `registerAudioBuffers` gives silence until E; sounds never play; `openUserShortcut` does nothing. Marin's weekday sign is a text with an effect (F). Femme Soul's own clock sits partly under the tray
+  - [ ] On the desktop: the new engine is not installed yet (the old one still runs). `sudo pacman -S quickjs-ng`, `./install.sh builds`, then set the wallpaper again
   - [ ] On the tablet: build with `quickjs-ng`, speed
+- Stopped here (user, 2026-12-22: "stop for now"). Next in the agreed order: E, not started
 - [ ] E audio response · F particle and effect gaps (effects on text, one layer's picture in another)
 - [ ] B 3D models and lights (later). Another test: `3589454154` (Saturn: 24 models, the largest 163 MB, 2 lights, a moving camera, 92 scripts): only its clock and icons show for now (the scripts run since D)
 - [x] Decided (user, 2026-12-22): wallpapers may react to what plays, on by default; application wallpapers stay unsupported
