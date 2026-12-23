@@ -122,7 +122,7 @@ wanted_packages() {
         rust cmake ninja pkgconf gcc wayland wayland-protocols mesa lz4
         freetype2 fontconfig quickjs-ng glm libarchive qt6-webengine layer-shell-qt)
     pacman -Qq pulseaudio >/dev/null 2>&1 || MORE+=(pipewire-pulse)
-    ((BLUETOOTH)) && MORE+=(bluez bluez-utils)
+    ((BLUETOOTH)) && MORE+=(bluez bluez-utils bluez-obex)
     ((DDC)) && MORE+=(ddcutil)
     ((ONLY_NVIDIA)) && MORE+=(libva-nvidia-driver)
     # tlp and power-profiles-daemon do the same job and refuse each other

@@ -9,7 +9,7 @@ libdir=$HOME/.local/lib/someshell
 
 command -v cargo >/dev/null || { echo "cargo is missing (pacman -S rust)" >&2; exit 1; }
 [ -x /usr/lib/bluetooth/obexd ] || [ -x /usr/libexec/bluetooth/obexd ] \
-    || echo "note: obexd was not found (it comes with bluez; Arch: bluez)" >&2
+    || echo "note: obexd was not found (it comes with bluez; Arch: bluez-obex)" >&2
 
 cargo build --release --quiet --manifest-path "$here/Cargo.toml"
 mkdir -p "$libdir"
