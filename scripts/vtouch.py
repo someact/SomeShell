@@ -3,7 +3,8 @@
 # Usage: vtouch.py "<cmd>; <cmd>; ..."
 #   down X Y | move X Y | up | down2 X Y | up2 (a second finger) | wait SEC |
 #   fswipe N X1 Y1 X2 Y2 SEC [HOLD] | fdrag N X1 Y1 X2 Y2 HOLD SEC [SPREAD] (rest, then move; SPREAD: the
-#   finger distance grows to that many times) | ftap N X Y (N fingers around the point, 0.05 apart along raw Y) | tap X Y | hold X Y SEC | swipe X1 Y1 X2 Y2 SEC
+#   finger distance grows to that many times) | ftap N X Y (N fingers around the point, 0.05 apart along raw Y) | flift N X Y SEC (one of N lifts
+#   early, the rest stay) | tap X Y | hold X Y SEC | swipe X1 Y1 X2 Y2 SEC
 # X and Y are 0..1 fractions of the raw panel, before Hyprland's
 # touchdevice transform. Tablet (DSI-1, transform 3, 1440x900 logical):
 # logical (x, y) -> raw (1 - y/900, x/1440). Needs the input group (uinput).
@@ -85,6 +86,10 @@ try:
         elif a[0] == "move": pos(f[0], f[1])
         elif a[0] == "up": up()
         elif a[0] == "ftap": fdown(int(f[0]), f[1], f[2]); time.sleep(0.08); fup(int(f[0]))
+        elif a[0] == "flift":
+            c = int(f[0]); fdown(c, f[1], f[2]); time.sleep(0.1)
+            emit(EV_ABS, ABS_MT_SLOT, c - 1); emit(EV_ABS, ABS_MT_TRACKING_ID, -1); syn()
+            time.sleep(f[3]); fup(c - 1)
         elif a[0] == "fdrag":
             c, n, k = int(f[0]), max(2, int(f[6] * 60)), f[7] if len(f) > 7 else 1
             fdown(c, f[1], f[2]); time.sleep(f[5])

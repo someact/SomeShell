@@ -299,7 +299,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 - [x] Huge memory pages off for the shell (T: 315 to 123 MB after use), without passing it on to the apps it starts; compare the speed. Done 2026-12-23: `lib/run.pl`, apps go through `core/Run.qml`; after the same use 126 MB instead of 310, the same processor time (7.1 and 6.8 s)
 - [x] Lock page and System page: 19 to 20 % of a core from the digits each second (T). Done 2026-12-23: numbers that change every second roll in 150 ms (`Digits.roll`); System 22.6 to 8.7 %, lock 19.4 to 8.6 %, Hyprland about half
 - [x] Overview: rebuilt on every Hyprland event (R). Done 2026-12-23: only for events it shows, and only the pages that changed; ten events a second cost 0.5 % instead of 11.3 %
-- [ ] `someshell-touch` spins at 1000 Hz when one of four fingers lifts early (R)
+- [x] `someshell-touch` spins at 1000 Hz when one of four fingers lifts early (R). Done 2026-12-23: it cost about 1 % of a core (`vtouch.py flift`)
 - [ ] Loaded without need (R): the hidden dock bar, the edit panel on other monitors, the grid dots, every file in Share's Browse, touch parts without a touch screen, `nvidia-smi` for the System widget, `lib/touch.sh` watchers
 
 4. Smaller fixes

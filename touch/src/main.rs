@@ -445,7 +445,9 @@ impl Gestures {
     // Four fingers that may still turn into a hold: how long until they do
     // (fingers at rest send nothing, so the loop has to wake for it)
     fn hold_in(&self) -> Option<Duration> {
-        (self.state == State::Open && self.count == 4 && self.moved < TAP_MOVE).then(|| HOLD.saturating_sub(self.began.elapsed()))
+        // (all four still down: with one lifted early nothing would end the wait)
+        let down = self.start.iter().flatten().count();
+        (self.state == State::Open && self.count == 4 && down == 4 && self.moved < TAP_MOVE).then(|| HOLD.saturating_sub(self.began.elapsed()))
     }
     fn wake(&mut self, slots: &[Slot]) {
         if self.hold_in() == Some(Duration::ZERO) && slots.iter().filter(|s| s.down).count() == 4 {
