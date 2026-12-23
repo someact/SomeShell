@@ -8,6 +8,7 @@ hypr/hyprland/shellOverrides/
 # Browser helper build and packed extension
 browser/host/target/
 share/target/
+touch/target/
 browser/*.xpi
 
 # Wallpaper engine build

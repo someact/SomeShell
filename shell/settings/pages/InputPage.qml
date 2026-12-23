@@ -233,6 +233,15 @@ Flickable {
             visible: Touch.hasTouch
             width: parent.width
             SetRow {
+                visible: Gestures.installed
+                label: "Gestures with three and four fingers"
+                hint: "Three: sideways for workspaces, down for the overview, up for search, tap for the keys. Four: sideways takes the window along, up maximizes it."
+                Switch {
+                    checked: Config.touch.gestures
+                    onToggled: on => Config.touch.gestures = on
+                }
+            }
+            SetRow {
                 label: "Keyboard button in the tray"
                 hint: "Shows or hides the on-screen keys. The Control tile works either way."
                 Switch {

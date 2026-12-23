@@ -428,6 +428,18 @@ Scope {
     }
 
     IpcHandler {
+        target: "gesture"
+
+        // Three- and four-finger gestures: what the helper does, or one
+        // gesture without fingers (act 3 down)
+        function state(): string {
+            return JSON.stringify({ installed: Gestures.installed, wanted: Gestures.wanted, follows: Gestures.follows, active: Gestures.active,
+                last: Gestures.last, setup: Gestures.setup, avoid: Gestures.avoid });
+        }
+        function act(fingers: string, way: string): void { Gestures.act(fingers, way); }
+    }
+
+    IpcHandler {
         target: "osk"
 
         // The on-screen keyboard: open, close, toggle, or what it is doing

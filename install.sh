@@ -288,6 +288,8 @@ step_builds() {
     if [[ -d /usr/lib/cmake/Qt6WebEngineQuick && -d /usr/lib/cmake/LayerShellQt ]]; then
         build "web wallpapers" someweb wall/web wall/install.sh
     fi
+    grep -qs 'ID_INPUT_TOUCHSCREEN=1' <(for d in /sys/class/input/event*; do udevadm info -q property -p "$d"; done 2>/dev/null) \
+        && build "touch screen gestures" someshell-touch touch touch/install.sh
     ((BLUETOOTH)) && build "Quick Share" someshell-share share share/install.sh
     if has zen-browser || has firefox; then
         local before=$REBUILT

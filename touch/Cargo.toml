@@ -1,0 +1,15 @@
+[package]
+name = "someshell-touch"
+version = "0.1.0"
+edition = "2021"
+description = "Touch screen gestures with three and four fingers for SomeShell"
+license = "GPL-3.0-only"
+
+[dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"

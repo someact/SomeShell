@@ -23,6 +23,7 @@ Item {
     property string hoverWin: ""     // the window under the pointer (address)
     property string dragWin: ""      // the window being dragged (address)
     property bool dropTarget: false  // a window is dragged over this page
+    property bool touch: false       // used by finger: windows show a × to close
     property var zones: []           // monitor names, a drop spot each
     property string hotZone: ""      // the spot under the pointer
     property real fw: 320            // page size
@@ -137,6 +138,26 @@ Item {
                 border.color: lifted ? root.pal.mute : inverted ? root.pal.fg : root.pal.line
                 opacity: lifted ? 0.6 : 1
                 clip: true
+                // By finger: a × closes the window (closeAt)
+                Rectangle {
+                    visible: root.canClose(box.modelData) && !box.lifted
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 6 * root.u
+                    width: 28
+                    height: 28
+                    radius: 14
+                    color: root.pal.bg
+                    border.width: 1
+                    border.color: root.pal.line
+                    z: 1
+                    Icon {
+                        anchors.centerIn: parent
+                        name: "close"
+                        size: 16
+                        color: root.pal.fg
+                    }
+                }
                 Column {
                     visible: !box.lifted && box.width > 46 * root.u && box.height > 30 * root.u
                     x: 9 * root.u
@@ -329,6 +350,14 @@ Item {
                 return w;
         }
         return null;
+    }
+    // The × is only on boxes with room for it; it takes taps 40 px wide
+    function canClose(w) {
+        return touch && w.rw * fw > 84 && w.rh * fh > 64;
+    }
+    function closeAt(px, py) {
+        const w = windowAt(px, py);
+        return w && canClose(w) && px >= (w.rx + w.rw) * fw - 40 && py <= w.ry * fh + 40 ? w : null;
     }
     function zoneRect(i) {
         const pad = 8 * u, gap = 6 * u, h = 26 * u;

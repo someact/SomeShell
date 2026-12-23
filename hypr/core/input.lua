@@ -40,6 +40,11 @@ if setting("touchpad.gestures", true) then
     hl.gesture({ fingers = 4, direction = "up", action = overview })
 end
 
+-- Three fingers on a touch screen reach the workspace swipe through a virtual
+-- touchpad (touch/): without acceleration, so the workspaces move exactly as
+-- far as the fingers. No effect where it does not run.
+hl.device({ name = "someshell-gestures", accel_profile = "flat", sensitivity = 0 })
+
 -- Pen tablets and other devices, from the settings window (hypr.json
 -- "devices": a list of hl.device tables with a `name`). Nothing is hardcoded
 -- here, so a tablet on another machine needs no edit of this file.

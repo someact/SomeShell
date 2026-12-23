@@ -21,6 +21,7 @@ Singleton {
     property alias keepAwake: adapter.keepAwake
     property alias battery: adapter.battery
     property alias osk: adapter.osk
+    property alias touch: adapter.touch
     readonly property bool loaded: file.loaded
 
     FileView {
@@ -51,6 +52,11 @@ Singleton {
                 property bool follow: true
                 property string monitor: ""
                 // The island's style and color are part of the look: desktop.json (Desktop)
+            }
+
+            // Touch screens: three- and four-finger gestures (services/Gestures.qml)
+            property JsonObject touch: JsonObject {
+                property bool gestures: true
             }
 
             // The on-screen keys (osk/OskWindow.qml): docked along the bottom,

@@ -65,6 +65,8 @@ PanelWindow {
     onSwChanged: place()
     onShChanged: place()
 
+    // Where the keys are on the monitor (fingers there type: no gestures)
+    readonly property rect keysRect: floating ? Qt.rect(fx, fy, floatW, floatH) : Qt.rect(0, sh - keys.height, sw, keys.height)
     // The middle of a key on the monitor (logical px), for tests: a KeyPad
     // name ("up") or key code ("30")
     function keyCenter(which) {

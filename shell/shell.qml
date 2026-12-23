@@ -20,7 +20,7 @@ ShellRoot {
     // after a crash while locked), the Android slot check for the power page, and
     // keep awake (Always, or a session's, holds its idle block from the start),
     // the displays (the touch screen and pen follow the built-in panel) and
-    // touch (devices and the last input kind)
+    // touch (devices and the last input kind) with its gestures
     Component.onCompleted: {
         KeepAwake.on;
         Notifications.dnd;
@@ -31,6 +31,7 @@ ShellRoot {
         Auth.registered;
         Displays.saved;
         Touch.hasTouch;
+        Gestures.wanted;
     }
 
     Variants {

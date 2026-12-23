@@ -240,7 +240,7 @@ PanelWindow {
                     }
                     Txt {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Super + Tab"
+                        text: Touch.touchMode ? "Three fingers down" : "Super + Tab"
                         caps: true
                         size: Math.round(12 * win.u)
                         color: win.pal.mute
@@ -317,7 +317,7 @@ PanelWindow {
                     anchors.right: parent.right
                     spacing: 10 * win.u
                     Repeater {
-                        model: [["← → ↑ ↓", "Move"], ["1–0", "Pick"], ["S", "Scratchpad"], ["Enter", "Go"], ["Esc", "Close"]]
+                        model: Touch.touchMode ? [["Tap", "Go"], ["Drag", "Move a window"], ["Cross", "Close a window"], ["3 fingers up", "Back"]] : [["← → ↑ ↓", "Move"], ["1–0", "Pick"], ["S", "Scratchpad"], ["Enter", "Go"], ["Esc", "Close"]]
                         Rectangle {
                             id: pill
                             required property var modelData
@@ -484,6 +484,7 @@ PanelWindow {
                         hoverWin: ptr.hoverWin
                         dragWin: ptr.kind === "window" ? ptr.moving?.address ?? "" : ""
                         dropTarget: ptr.kind === "window" && ptr.hoverPage === n
+                        touch: Touch.touchMode
                         zones: win.monitors.length > 1 ? win.monitors.map(m => m.name) : []
                         hotZone: dropTarget ? ptr.overZone : ""
                     }
@@ -519,6 +520,8 @@ PanelWindow {
                     ? ["Drop on a page: move the window", "Drop on a monitor spot: also show the workspace there", "Esc: cancel"]
                     : ptr.kind === "page"
                     ? ["Drop on a monitor in the map: show it there", "", "Esc: cancel"]
+                    : Touch.touchMode
+                    ? ["Tap a page: go there", "Tap a window: go and focus it", "Tap beside the pages: back"]
                     : ["Click a page: go there", "Click a window: go and focus it", "Drag a window onto a page: move it"]
                 readonly property real fill: (width - 2 * plusA.width - capA.implicitWidth - capB.implicitWidth - capC.implicitWidth - 6 * spacing) / 2
                 Txt {
@@ -620,6 +623,8 @@ PanelWindow {
         property int hoverPage: 0
         property bool hoverScratch: false
         property bool pressScratch: false
+        property string pressClose: ""   // the window whose × is pressed
+        property bool pressOutside: false
         property string hoverWin: ""
         property string overZone: ""
         property string overMonitor: ""
@@ -630,6 +635,8 @@ PanelWindow {
             ptr.pressPage = 0;
             ptr.pressWin = null;
             ptr.pressScratch = false;
+            ptr.pressClose = "";
+            ptr.pressOutside = false;
             ptr.moving = null;
             ptr.page = 0;
             ptr.overZone = "";
@@ -637,9 +644,18 @@ PanelWindow {
         }
     }
 
+    // More fingers came down: it is a gesture, not a tap or a drag
+    Connections {
+        target: Gestures
+        function onActiveChanged() {
+            if (Gestures.active)
+                ptr.reset();
+        }
+    }
+
     // The page, window, spot or map monitor under a point (view coordinates)
     function hit(px, py) {
-        const r = { page: 0, win: null, zone: "", monitor: "", scratch: false };
+        const r = { page: 0, win: null, close: null, zone: "", monitor: "", scratch: false };
         const b = drawer.band.mapFromItem(view, px, py);
         if (b.x >= 0 && b.y >= 0 && b.x <= drawer.band.width && b.y <= drawer.band.height) {
             r.scratch = true;
@@ -654,6 +670,7 @@ PanelWindow {
             if (q.x >= 0 && q.y >= 0 && q.x <= p.frame.width && q.y <= p.frame.height) {
                 r.page = i + 1;
                 r.win = p.windowAt(q.x, q.y);
+                r.close = p.closeAt(q.x, q.y);
                 r.zone = p.zoneAt(q.x, q.y);
                 break;
             }
@@ -703,11 +720,15 @@ PanelWindow {
             ptr.pressPage = h.page;
             ptr.pressWin = h.win;
             ptr.pressScratch = h.scratch;
+            ptr.pressClose = h.close?.address ?? "";
+            ptr.pressOutside = Touch.touchMode && !h.page && !h.scratch && !h.monitor;
         }
         onReleased: m => {
             const h = win.hit(m.x, m.y);
             const kind = ptr.kind;
             const w = ptr.moving, page = ptr.page, pressPage = ptr.pressPage, pressWin = ptr.pressWin, pressScratch = ptr.pressScratch;
+            const pressClose = ptr.pressClose;
+            const outside = ptr.pressOutside && Math.hypot(m.x - ptr.start.x, m.y - ptr.start.y) < 12;
             ptr.reset();
             if (kind === "window") {
                 if (h.scratch) {
@@ -723,6 +744,11 @@ PanelWindow {
             } else if (kind === "page") {
                 if (h.monitor)
                     win.showOn(page, h.monitor, false);
+            } else if (pressClose) {
+                if (h.close?.address === pressClose)
+                    win.dsp(`hl.dsp.window.close({ window = "address:${pressClose}" })`);
+            } else if (outside && !h.page && !h.scratch) {
+                win.close();
             } else if (pressWin && h.win && h.win.address === pressWin.address) {
                 win.focusWindow(pressWin);
             } else if (pressPage && h.page === pressPage) {
