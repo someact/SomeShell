@@ -656,7 +656,7 @@ bool Scene::load(const fs::path& path) {
     if (fs::is_regular_file(path, ec)) {
         std::string ext = to_lower_str(path.extension().string());
         if (ext == ".mp4" || ext == ".webm" || ext == ".mkv" || ext == ".mov" || ext == ".avi") {
-            return load_video(path);
+            return load_video(FileSlice{path, 0, fs::file_size(path, ec)});
         }
         if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" || ext == ".bmp") {
             return load_image(path);
@@ -707,9 +707,10 @@ bool Scene::load(const fs::path& path) {
     }
 
     if (type_str_ == "video") {
-        fs::path vpath = path / main_file;
-        std::cerr << "[scene] loading video wallpaper '" << title_ << "': " << vpath << "\n";
-        return load_video(vpath);
+        std::cerr << "[scene] loading video wallpaper '" << title_ << "': " << main_file << "\n";
+        // Through the vfs: a file outside the wallpaper's folder is not found
+        const auto video = vfs_.locate(main_file);
+        return video && load_video(*video);
     }
 
     if (type_str_ == "scene" || main_file.ends_with(".json")) {
@@ -722,15 +723,13 @@ bool Scene::load(const fs::path& path) {
     return false;
 }
 
-bool Scene::load_video(const fs::path& video_path) {
-    std::error_code ec;
-    auto sz = fs::file_size(video_path, ec);
-    if (ec || sz == 0) {
-        std::cerr << "[scene] video file unreadable: " << video_path << "\n";
+bool Scene::load_video(const FileSlice& video) {
+    if (video.size == 0 || video.size == static_cast<uintmax_t>(-1)) {
+        std::cerr << "[scene] video file unreadable: " << video.disk_path << "\n";
         return false;
     }
     direct_video_ = std::make_unique<VideoDecoder>();
-    if (!direct_video_->open(FileSlice{video_path, 0, sz})) {
+    if (!direct_video_->open(video)) {
         direct_video_.reset();
         return false;
     }

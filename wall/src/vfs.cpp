@@ -19,8 +19,24 @@ std::string Vfs::normalize(const std::string& p) {
         if (c == '/' && !out.empty() && out.back() == '/') continue;
         out.push_back(c);
     }
-    while (!out.empty() && out.front() == '/') out.erase(out.begin());
-    if (out.rfind("./", 0) == 0) out.erase(0, 2);
+    // "." and ".." are worked out here: a name never leads out of the folder
+    // it is looked for in (nothing is found for one that tries)
+    std::vector<std::string> parts;
+    for (size_t at = 0; at <= out.size();) {
+        const size_t slash = std::min(out.find('/', at), out.size());
+        const std::string part = out.substr(at, slash - at);
+        at = slash + 1;
+        if (part.empty() || part == ".") continue;
+        if (part != "..") {
+            parts.push_back(part);
+        } else if (parts.empty()) {
+            return {};
+        } else {
+            parts.pop_back();
+        }
+    }
+    out.clear();
+    for (const auto& part : parts) out += (out.empty() ? "" : "/") + part;
     return out;
 }
 
@@ -54,7 +70,8 @@ bool Vfs::mount_wallpaper(const fs::path& wallpaper_dir) {
     if (fs::exists(scene_pkg)) {
         load_pkg(scene_pkg);
     } else {
-        for (const auto& entry : fs::directory_iterator(wallpaper_dir)) {
+        std::error_code ec;
+        for (const auto& entry : fs::directory_iterator(wallpaper_dir, ec)) {
             if (entry.is_regular_file() && entry.path().extension() == ".pkg") {
                 load_pkg(entry.path());
                 break;
@@ -66,7 +83,9 @@ bool Vfs::mount_wallpaper(const fs::path& wallpaper_dir) {
 
 bool Vfs::load_pkg(const fs::path& pkg_path) {
     std::ifstream f(pkg_path, std::ios::binary);
-    if (!f) return false;
+    std::error_code ec;
+    const uint64_t file_size = fs::file_size(pkg_path, ec);
+    if (!f || ec) return false;
 
     auto read_u32 = [&](uint32_t& v) -> bool {
         f.read(reinterpret_cast<char*>(&v), 4);
@@ -103,6 +122,11 @@ bool Vfs::load_pkg(const fs::path& pkg_path) {
     uint64_t data_start = static_cast<uint64_t>(f.tellg());
     pkg_path_ = pkg_path;
     for (const auto& e : raw) {
+        // One that ends outside the file (a broken download) is not there
+        if (e.name.empty() || data_start + e.offset + e.size > file_size) {
+            std::cerr << "[vfs] broken entry in " << pkg_path.filename() << ": " << e.name << "\n";
+            continue;
+        }
         pkg_entries_[e.name] = PkgEntry{data_start + e.offset, e.size};
         pkg_lower_map_[to_lower(e.name)] = e.name;
     }

@@ -212,7 +212,7 @@ private:
     enum class Mode { None, Scene, Video, Image };
 
     bool load_scene(const Json& proj_json, const std::string& scene_file);
-    bool load_video(const std::filesystem::path& video_path);
+    bool load_video(const FileSlice& video);
     bool load_image(const std::filesystem::path& image_path);
 
     Json resolve_binding(const PropBinding& b) const;

@@ -313,13 +313,13 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 - [x] Browser extension: one more `pageshow` listener per page hide (R). Done 2026-12-23: load the extension again in the browser to get it
 
 5. Wallpaper engine (needs the desktop)
-- [ ] Broken `.tex` and `.pkg` files: sizes checked before use; `..` stays inside the wallpaper's folder (R)
+- [x] Broken `.tex` and `.pkg` files: sizes checked before use; `..` stays inside the wallpaper's folder (R). 2026-12-23: a texture that says it is bigger than its data crashed somewall, one with an impossible frame count aborted it; both now leave the layer out. A `project.json` that names a video outside its folder is refused. The unbroken scene renders the same, pixel for pixel
 - [ ] Scenes: the main loop spins between frames; per-monitor pause never stops the video decoder (R)
 - [ ] The rest of `agy`'s list for `wall/`: scripts, puppets, text, pausing a web page while it loads (R)
 
 6. Cleanup
 - [x] Unused code (`monitors_in_order`, `itemFor`, `Theme.bg`/`fg`), docs. Done 2026-12-23: nothing else is unnamed
-- [ ] Old crash reports in `~/.cache/quickshell/crashes` (10 MB on the tablet; all but one are Quickshell's known crash on exit)
+- [x] Old crash reports in `~/.cache/quickshell/crashes` (10 MB on the tablet; all but one are Quickshell's known crash on exit). deleted 2026-12-23
 
 ## Installer (step 7, 2026-12-22)
 Decision in `SomeShell.md` section 7. `install.sh` in the repo's root.

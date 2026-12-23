@@ -78,6 +78,22 @@ void apply_tex_params(GLuint id, uint32_t flags, bool has_mips) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, clamp ? GL_CLAMP_TO_EDGE : GL_REPEAT);
 }
 
+// Bytes a picture of this size takes, 0 for a size no texture has
+size_t bytes_of(uint32_t w, uint32_t h, TexFormat f) {
+    if (w == 0 || h == 0 || w > 16384 || h > 16384) return 0;
+    const size_t px = static_cast<size_t>(w) * h, blocks = static_cast<size_t>((w + 3) / 4) * ((h + 3) / 4);
+    switch (f) {
+        case TexFormat::R8: return px;
+        case TexFormat::RG88:
+        case TexFormat::R16F: return px * 2;
+        case TexFormat::DXT1: return blocks * 8;
+        case TexFormat::DXT3:
+        case TexFormat::DXT5:
+        case TexFormat::BC7: return blocks * 16;
+        default: return px * 4;
+    }
+}
+
 void upload_mip_raw(int level, int w, int h, TexFormat fmt, const uint8_t* data, size_t size) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     switch (fmt) {
@@ -124,7 +140,7 @@ struct BinReader {
     size_t pos = 0;
 
     bool read(void* dst, size_t n) {
-        if (pos + n > size) return false;
+        if (pos > size || n > size - pos) return false;
         std::memcpy(dst, data + pos, n);
         pos += n;
         return true;
@@ -133,7 +149,7 @@ struct BinReader {
     bool read_i32(int32_t& v) { return read(&v, 4); }
     bool read_f32(float& v) { return read(&v, 4); }
     std::string read_cstr9() {
-        if (pos + 9 > size) return {};
+        if (pos > size || size - pos < 9) return {};
         std::string s(reinterpret_cast<const char*>(data + pos), 8);
         pos += 9; // 8 chars + null terminator
         return s;
@@ -269,7 +285,7 @@ std::unique_ptr<Texture> TextureCache::load_regular_image(const FileSlice& slice
     if (!f) return nullptr;
     f.seekg(static_cast<std::streamoff>(slice.offset));
     std::vector<uint8_t> buf(slice.size);
-    f.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(slice.size));
+    if (!f.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(slice.size))) return nullptr;
 
     DecodedImage img;
     if (!decode_image_memory(buf.data(), buf.size(), img)) return nullptr;
@@ -314,6 +330,11 @@ std::unique_ptr<Texture> TextureCache::load_tex_file(const FileSlice& slice, con
     hr.read_u32(img_h);
     hr.read_u32(unk);
 
+    if (tex_w > 16384 || tex_h > 16384 || img_w > 16384 || img_h > 16384) {
+        std::cerr << "[tex] impossible size in " << debug_name << ": " << tex_w << "x" << tex_h << "\n";
+        return nullptr;
+    }
+
     std::string magic_b = hr.read_cstr9();
     if (magic_b.rfind("TEXB", 0) != 0) {
         std::cerr << "[tex] invalid TEXB magic in " << debug_name << "\n";
@@ -349,7 +370,7 @@ std::unique_ptr<Texture> TextureCache::load_tex_file(const FileSlice& slice, con
         }
     }
 
-    if (looks_like_mp4 && m0_lz4 == 0 && m0_sz > 0) {
+    if (looks_like_mp4 && m0_lz4 == 0 && m0_sz > 0 && m0_offset_in_tex + m0_sz <= slice.size) {
         auto t = std::make_unique<Texture>();
         t->tex_width = static_cast<int>(tex_w);
         t->tex_height = static_cast<int>(tex_h);
@@ -401,6 +422,7 @@ std::unique_ptr<Texture> TextureCache::load_tex_file(const FileSlice& slice, con
     glBindTexture(GL_TEXTURE_2D, t->id);
 
     int uploaded_mips = 0;
+    bool broken = false;
     const int skip_want = halvings(static_cast<int>(tex_w), static_cast<int>(tex_h));
     bool img0_done = false;
     for (uint32_t img_i = 0; img_i < img_count; ++img_i) {
@@ -417,18 +439,23 @@ std::unique_ptr<Texture> TextureCache::load_tex_file(const FileSlice& slice, con
                 r.read_u32(lz4);
                 r.read_u32(decomp_sz);
             }
-            if (!r.read_u32(data_sz) || r.pos + data_sz > r.size) break;
+            if (!r.read_u32(data_sz) || data_sz > r.size - r.pos) break;
             const uint8_t* payload = r.data + r.pos;
             r.pos += data_sz;
 
             // Upload only image 0 into our GL_TEXTURE_2D (still consume remaining images so TEXS parses cleanly);
             // skipped levels are not even decompressed
-            if (img_i != 0 || img0_done || (free_img_fmt < 0 && m < skip)) continue;
+            if (img_i != 0 || img0_done || broken || (free_img_fmt < 0 && m < skip)) continue;
 
             std::vector<uint8_t> decomp;
             const uint8_t* src_ptr = payload;
             size_t src_sz = data_sz;
             if (lz4 != 0 && decomp_sz > 0) {
+                // LZ4 makes at most 255 bytes out of one
+                if (decomp_sz > INT32_MAX || decomp_sz / 255 > data_sz) {
+                    std::cerr << "[tex] impossible size of level " << m << " in " << debug_name << "\n";
+                    continue;
+                }
                 decomp.resize(decomp_sz);
                 int res = LZ4_decompress_safe(reinterpret_cast<const char*>(payload),
                                               reinterpret_cast<char*>(decomp.data()),
@@ -436,6 +463,7 @@ std::unique_ptr<Texture> TextureCache::load_tex_file(const FileSlice& slice, con
                                               static_cast<int>(decomp_sz));
                 if (res < 0) {
                     std::cerr << "[tex] LZ4 decompress failed in " << debug_name << "\n";
+                    broken = true;
                     continue;
                 }
                 src_ptr = decomp.data();
@@ -455,28 +483,32 @@ std::unique_ptr<Texture> TextureCache::load_tex_file(const FileSlice& slice, con
                         uploaded_mips = 1;
                     }
                 }
+            } else if (const size_t want = bytes_of(mw, mh, t->format); want == 0 || src_sz < want) {
+                // Fewer bytes than its size says: the driver would read past them
+                std::cerr << "[tex] level " << m << " of " << debug_name << " is too short (" << mw << "x" << mh << ", " << src_sz << " bytes)\n";
+                broken = true;
             } else if (cpu_halve > 0 && m == skip && channels_of(t->format) > 0) {
                 // No smaller level in the file: halve this one, then stop
                 int ch = channels_of(t->format), w = static_cast<int>(mw), h = static_cast<int>(mh);
-                if (src_sz >= static_cast<size_t>(w) * h * ch) {
-                    std::vector<uint8_t> px(src_ptr, src_ptr + static_cast<size_t>(w) * h * ch);
-                    for (int k = 0; k < cpu_halve; ++k) halve_image(px, w, h, ch);
-                    upload_mip_raw(0, w, h, t->format, px.data(), px.size());
-                    uploaded_mips = 1;
-                }
+                std::vector<uint8_t> px(src_ptr, src_ptr + want);
+                for (int k = 0; k < cpu_halve; ++k) halve_image(px, w, h, ch);
+                upload_mip_raw(0, w, h, t->format, px.data(), px.size());
+                uploaded_mips = 1;
                 img0_done = true;
             } else {
                 upload_mip_raw(static_cast<int>(m - skip), static_cast<int>(mw), static_cast<int>(mh),
-                               t->format, src_ptr, src_sz);
+                               t->format, src_ptr, want);
                 uploaded_mips++;
             }
         }
     }
 
-    apply_tex_params(t->id, flags, uploaded_mips > 1);
-    if (uploaded_mips > 0) {
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, uploaded_mips - 1);
+    if (uploaded_mips == 0) {
+        std::cerr << "[tex] no picture in " << debug_name << "\n";
+        return make_solid(0, 0, 0, 0);
     }
+    apply_tex_params(t->id, flags, uploaded_mips > 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, uploaded_mips - 1);
 
     // Parse optional TEXS spritesheet metadata trailer
     if (r.pos + 9 <= r.size && std::memcmp(r.data + r.pos, "TEXS", 4) == 0) {
@@ -491,6 +523,7 @@ std::unique_ptr<Texture> TextureCache::load_tex_file(const FileSlice& slice, con
             t->sprite_width = static_cast<int>(gw);
             t->sprite_height = static_cast<int>(gh);
         }
+        frame_count = static_cast<uint32_t>(std::min<size_t>(frame_count, (r.size - r.pos) / 32)); // 8 numbers each
         t->frames.reserve(frame_count);
         for (uint32_t fi = 0; fi < frame_count; ++fi) {
             SpriteFrame sf;
