@@ -21,14 +21,18 @@ Singleton {
         queue = queue.concat(k);
         flush();
     }
-    // Backspace, Enter, Tab, Esc, Left, Right
-    readonly property var named: ({ backspace: 14, enter: 28, tab: 15, esc: 1, left: 105, right: 106 })
+    // Keys without a character, by KeyPad's names
+    readonly property var named: ({
+        backspace: 14, enter: 28, tab: 15, esc: 1, left: 105, right: 106, up: 103, down: 108,
+        home: 102, end: 107, pageup: 104, pagedown: 109, delete: 111,
+        f1: 59, f2: 60, f3: 61, f4: 62, f5: 63, f6: 64, f7: 65, f8: 66, f9: 67, f10: 68, f11: 87, f12: 88
+    })
     function special(name) {
         const code = named[name];
         if (code !== undefined)
             key(code, false);
     }
-    // A key with modifiers held ("ctrl", "super", "shift"): down in order,
+    // A key with modifiers held ("ctrl", "super", "alt", "shift"): down in order,
     // the key, then up in reverse
     readonly property var modCodes: ({ ctrl: 29, super: 125, shift: 42, alt: 56 })
     function chord(code, mods) {

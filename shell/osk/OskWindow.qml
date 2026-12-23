@@ -65,6 +65,13 @@ PanelWindow {
     onSwChanged: place()
     onShChanged: place()
 
+    // The middle of a key on the monitor (logical px), for tests: a KeyPad
+    // name ("up") or key code ("30")
+    function keyCenter(which) {
+        const p = keys.centerOf(which);
+        return p ? Qt.point((floating ? fx : 0) + p.x, floating ? fy + gripH + p.y : sh - keys.height + p.y) : null;
+    }
+
     // The mask's own still copy of the board's rectangle (a Region does not
     // follow an item while it animates)
     Item {

@@ -7,15 +7,23 @@ import QtQuick
 //   typed(code, shifted, text)  a character key: its Linux key code, whether
 //                               Shift (or Caps Lock on a letter) applies, and
 //                               the character it makes in `layout`
-//   special(name)               backspace (repeats while held), enter, tab,
-//                               esc, left, right, layout, float, hide
-//   chord(code, mods)           a key with Ctrl and/or Super: its key code
-//                               and the held modifiers ("ctrl", "super",
-//                               "shift"); sent instead of typed/special
-// Keycaps show `layout`'s characters: "us" or "th" (others show US).
-// `apps` adds Ctrl, Super, Tab, Esc and the arrows (for apps; not on a
-// password page). Shift, Ctrl and Super are one-shot: a tap arms one for the
-// next key, a second tap disarms it.
+//   special(name)               backspace, enter, tab, esc, left, right, up,
+//                               down, home, end, pageup, pagedown, delete,
+//                               f1–f12, layout, float, hide
+//   chord(code, mods)           a key with modifiers: its key code and the
+//                               modifiers ("ctrl", "super", "alt", "shift");
+//                               sent instead of typed/special
+// Keycaps show `layout`'s characters: "us" or "th" (others show US), with
+// what Shift gives in the corner.
+// `apps` adds Ctrl, Fn, Super, Alt, Tab, Esc and the arrows (for apps; not on
+// a password page). Shift, Ctrl, Super and Alt are one-shot: a tap arms one
+// for the next key, a second tap disarms it; held under one finger they apply
+// to every key the others press. Fn stays on until tapped again: numbers are
+// F1–F12, arrows Home/End/Page Up/Page Down, Backspace is Delete.
+// One touch area covers all keys, because a MouseArea gets one finger only and
+// fast typing has two down at once. A key types as it goes down (the ones that
+// change the keyboard itself wait for the finger to lift), and a touch between
+// two keys counts for the nearer one.
 Item {
     id: pad
 
@@ -48,6 +56,8 @@ Item {
     property bool caps: false
     property bool ctrl: false
     property bool meta: false
+    property bool alt: false
+    property bool fn: false
 
     signal typed(int code, bool shifted, string text)
     signal special(string name)
@@ -95,175 +105,295 @@ Item {
         const pair = table[code] ?? us[code];
         return pair ? pair[shiftedFor(code) ? 1 : 0] : "";
     }
+    // The keycap's corner: the character Shift would swap to (not a letter's
+    // own capital)
+    function hintFor(code) {
+        const pair = table[code] ?? us[code];
+        if (!pair || table !== th && isLetter(code))
+            return "";
+        return pair[shiftedFor(code) ? 0 : 1];
+    }
     // Thai marks that sit on a letter get a dotted circle on the keycap
     function capText(ch) {
         return /^[ัิ-ฺ็-๎]$/.test(ch) ? "◌" + ch : ch;
     }
 
     // Rows: a number is a character key's code; an object is a special key
-    // (w in units; `app` ones become gaps without `apps`)
+    // (w in units; `gap` draws nothing). Up sits right above Down.
     readonly property var rows: [
         [41, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, { name: "backspace", w: 2 }],
-        [{ name: "tab", w: 1.5, app: true }, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, { code: 43, w: 1.5 }],
+        [{ name: "tab", w: 1.5, gap: !apps }, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, { code: 43, w: 1.5 }],
         [{ name: "caps", w: 1.75 }, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, { name: "enter", w: 2.25 }],
-        [{ name: "shift", w: 2.25 }, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, { name: "shift", w: 2.75 }],
-        [{ name: "ctrl", w: 1.5, app: true }, { name: "super", w: 1.5, app: true }, { name: "layout", w: 1.5 },
-         { name: "esc", w: 1.25, app: true }, { name: "space", w: 4.75 },
-         { name: "left", w: 1, app: true }, { name: "right", w: 1, app: true }, { name: "float", w: 1 }, { name: "hide", w: 1.5 }]
+        [{ name: "shift", w: 2 }, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53].concat(apps
+            ? [{ name: "up" }, { name: "shift", w: 2 }] : [{ name: "shift", w: 3 }]),
+        bottomRow()
     ]
-    // Key codes of the special keys a modifier can go with
-    readonly property var namedCodes: ({ space: 57, backspace: 14, enter: 28, tab: 15, esc: 1, left: 105, right: 106 })
+    // Space takes what the others leave
+    function bottomRow() {
+        const left = apps ? [{ name: "ctrl", w: 1.25 }, { name: "fn" }, { name: "super" }, { name: "alt" }, { name: "esc" }] : [];
+        if (showLayout)
+            left.push({ name: "layout", w: apps ? 1 : 1.5 });
+        const right = showFloat ? [{ name: "float" }] : [];
+        if (apps)
+            right.push({ name: "left" }, { name: "down" }, { name: "right" });
+        if (showHide)
+            right.push({ name: "hide", w: apps ? 1 : 1.5 });
+        const used = left.concat(right).reduce((n, k) => n + (k.w ?? 1), 0);
+        return left.concat([{ name: "space", w: 15 - used }], right);
+    }
+    // Every key with its row and its place in the row (units)
+    readonly property var keys: {
+        const out = [];
+        for (let r = 0; r < rows.length; r++) {
+            let at = 0;
+            for (const e of rows[r]) {
+                const k = typeof e === "number" ? { code: e } : e;
+                const w = k.w ?? 1;
+                if (!k.gap)
+                    out.push({ code: k.code, name: k.name ?? "", row: r, at: at, w: w });
+                at += w;
+            }
+        }
+        return out;
+    }
 
+    // What the Fn layer makes of a key
+    readonly property var fnNames: ({ backspace: "delete", left: "home", right: "end", up: "pageup", down: "pagedown" })
+    function nameOf(k) {
+        if (!fn || !apps)
+            return k.name;
+        if (k.code >= 2 && k.code <= 13)
+            return "f" + (k.code - 1);
+        return fnNames[k.name] ?? k.name;
+    }
+    // Key codes of the named keys (what a modifier can go with)
+    readonly property var namedCodes: ({
+        space: 57, backspace: 14, enter: 28, tab: 15, esc: 1, left: 105, right: 106, up: 103, down: 108,
+        home: 102, end: 107, pageup: 104, pagedown: 109, delete: 111,
+        f1: 59, f2: 60, f3: 61, f4: 62, f5: 63, f6: 64, f7: 65, f8: 66, f9: 67, f10: 68, f11: 87, f12: 88
+    })
     readonly property var glyphs: ({
         backspace: ["backspace", "⌫"], enter: ["keyboard_return", "⏎"], tab: ["keyboard_tab", "⇥"],
-        shift: ["shift", "⇧"], caps: ["keyboard_capslock", "⇪"], left: ["chevron_left", "‹"],
-        right: ["chevron_right", "›"], hide: ["keyboard_hide", "HIDE"]
+        shift: ["shift", "⇧"], caps: ["keyboard_capslock", "⇪"],
+        left: ["keyboard_arrow_left", "←"], right: ["keyboard_arrow_right", "→"],
+        up: ["keyboard_arrow_up", "↑"], down: ["keyboard_arrow_down", "↓"],
+        hide: ["keyboard_hide", "HIDE"]
+    })
+    readonly property var words: ({
+        esc: "ESC", ctrl: "CTRL", super: "SUPER", alt: "ALT", fn: "FN",
+        delete: "DEL", home: "HOME", end: "END", pageup: "PG UP", pagedown: "PG DN"
     })
 
-    // The armed Ctrl/Super (and Shift with them) for the next key, disarmed
-    // as they are read; null when neither Ctrl nor Super is armed
-    function takeMods() {
-        if (!ctrl && !meta)
-            return null;
-        const m = [];
-        if (ctrl) m.push("ctrl");
-        if (meta) m.push("super");
-        if (shift) m.push("shift");
-        ctrl = meta = shift = false;
-        return m;
+    // ── Modifiers ──
+    readonly property var modProps: ({ shift: "shift", ctrl: "ctrl", super: "meta", alt: "alt" })
+    function isMod(name) { return modProps[name] !== undefined; }
+    // After a key: one-shot modifiers go out, one still under a finger stays
+    // until it lifts
+    function spend() {
+        for (const name in modProps) {
+            if (!pad[modProps[name]])
+                continue;
+            const f = Object.values(fingers).find(f => f.k.name === name);
+            if (f)
+                f.used = true;
+            else
+                pad[modProps[name]] = false;
+        }
     }
 
-    // Backspace while held: with Ctrl/Super armed, the chord repeats
-    property var holdMods: null
-    function backspace() {
-        if (holdMods)
-            chord(14, holdMods);
-        else
-            special("backspace");
+    // ── Pressing ──
+    // Fingers down, by touch point: { i: index, k: key, used, wasOn }; and
+    // which key indexes are down, for drawing
+    property var fingers: ({})
+    property var downKeys: ({})
+    function showDown() {
+        const d = {};
+        for (const f of Object.values(fingers))
+            d[f.i] = true;
+        downKeys = d;
     }
 
-    function press(k) {
-        const code = k.code ?? namedCodes[k.name];
-        if (code !== undefined && (ctrl || meta)) {
-            chord(code, takeMods());
-            return;
-        }
-        if (k.code !== undefined) {
-            const s = shiftedFor(k.code);
-            typed(k.code, s, charFor(k.code));
-            shift = false;
-            return;
-        }
-        if (k.name === "shift")
-            shift = !shift;
-        else if (k.name === "ctrl")
-            ctrl = !ctrl;
-        else if (k.name === "super")
-            meta = !meta;
-        else if (k.name === "caps")
-            caps = !caps;
-        else if (k.name === "space")
+    // These change or close the keyboard: they wait for the finger to lift
+    function onLift(name) { return name === "layout" || name === "float" || name === "hide"; }
+    readonly property var repeats: ["backspace", "delete", "left", "right", "up", "down", "pageup", "pagedown", "space"]
+
+    // Sends a key once, with the modifiers in `mods`
+    function send(k, name, mods) {
+        const isChar = k.code !== undefined && !/^f\d+$/.test(name);
+        // Shift alone is part of a character; on the other keys it is a
+        // modifier (Shift+Left selects), but not on Backspace and Space
+        const strong = mods.some(m => m !== "shift");
+        const alone = mods.length > 0 && apps && !isChar && name !== "space" && name !== "backspace";
+        if (strong || alone)
+            chord(isChar ? k.code : namedCodes[name], mods);
+        else if (isChar)
+            typed(k.code, shiftedFor(k.code), charFor(k.code));
+        else if (name === "space")
             typed(57, false, " ");
         else
-            special(k.name);
+            special(name);
+    }
+
+    function pressKey(id, i) {
+        if (i < 0)
+            return;
+        const k = keys[i];
+        const name = nameOf(k);
+        const f = { i: i, k: k, used: false, wasOn: false };
+        if (isMod(name)) {
+            f.wasOn = pad[modProps[name]];
+            pad[modProps[name]] = true;
+        }
+        fingers[id] = f;
+        showDown();
+        if (isMod(name) || onLift(name))
+            return;
+        if (name === "caps") {
+            caps = !caps;
+        } else if (name === "fn") {
+            fn = !fn;
+        } else {
+            const mods = ["ctrl", "super", "alt", "shift"].filter(m => pad[modProps[m]]);
+            send(k, name, mods);
+            spend();
+            if (repeats.includes(name)) {
+                repeat.finger = id;
+                repeat.again = () => pad.send(k, name, mods);
+                repeat.interval = 420;
+                repeat.more = 100;
+                repeat.restart();
+            } else {
+                repeat.stop();
+            }
+        }
+    }
+    function liftKey(id, i) {
+        const f = fingers[id];
+        if (!f)
+            return;
+        delete fingers[id];
+        showDown();
+        if (repeat.finger === id)
+            repeat.stop();
+        const name = f.k.name;
+        if (isMod(name) && (f.used || f.wasOn) && !Object.values(fingers).some(o => o.k.name === name))
+            pad[modProps[name]] = false;
+        else if (onLift(name) && i === f.i)
+            special(name);
+    }
+    // Nothing stays down when the keys go away under a finger
+    function release() {
+        repeat.stop();
+        fingers = {};
+        downKeys = {};
+        shift = ctrl = meta = alt = false;
+    }
+    onVisibleChanged: if (!visible) release()
+
+    // The key at a point: the nearest one in its row (-1: none)
+    function keyAt(x, y) {
+        const row = Math.max(0, Math.min(rows.length - 1, Math.floor((y - pad2 + gap / 2) / (keyH + gap))));
+        const u = Math.max(0, Math.min(14.99, (x - pad2 + gap / 2) / (unit + gap)));
+        return keys.findIndex(k => k.row === row && u >= k.at && u < k.at + k.w);
+    }
+    // The middle of a key, by name or key code (for tests)
+    function centerOf(which) {
+        const k = keys.find(k => k.name === which || String(k.code) === which);
+        return k ? Qt.point(pad2 + (k.at + k.w / 2) * (unit + gap) - gap / 2, pad2 + k.row * (keyH + gap) + keyH / 2) : null;
+    }
+
+    Timer {
+        id: repeat
+        property var finger: null
+        property var again: null
+        // A lift can get lost on the way (seen once): a key never repeats on
+        // and on by itself. Five seconds, then it has to be pressed again
+        property int more: 0
+        repeat: true
+        onTriggered: {
+            interval = 50;
+            again();
+            if (--more <= 0)
+                stop();
+        }
     }
 
     Rectangle {
         anchors.fill: parent
         color: pad.fill
     }
-    // Taps between keys land here and go nowhere (not to the window below)
-    MouseArea {
-        anchors.fill: parent
+
+    Repeater {
+        model: pad.keys
+
+        Rectangle {
+            id: key
+            required property var modelData
+            required property int index
+            readonly property var k: modelData
+            // Its name now (Fn renames some); "" for a character key
+            readonly property string name: pad.nameOf(k)
+            readonly property bool isChar: name === ""
+            readonly property bool down: pad.downKeys[index] === true
+            readonly property bool lit: name === "caps" && pad.caps || name === "fn" && pad.fn
+                || pad.isMod(name) && pad[pad.modProps[name]]
+            readonly property color ink: down ? pad.bg : lit ? pad.accentFg : isChar ? pad.fg : pad.mute
+            x: pad.pad2 + k.at * (pad.unit + pad.gap)
+            y: pad.pad2 + k.row * (pad.keyH + pad.gap)
+            width: k.w * (pad.unit + pad.gap) - pad.gap
+            height: pad.keyH
+            radius: Math.min(12, pad.keyH * 0.22)
+            color: down ? pad.fg : lit ? pad.accent : k.code !== undefined || name === "space" ? pad.keyColor : pad.modColor
+
+            Text {
+                anchors.centerIn: parent
+                readonly property var gl: key.name === "float"
+                    ? (pad.floating ? ["dock_to_bottom", "▁"] : ["picture_in_picture", "▭"]) : pad.glyphs[key.name]
+                readonly property bool icon: gl !== undefined && pad.iconFamily !== ""
+                text: key.isChar ? pad.capText(pad.charFor(key.k.code))
+                    : key.name === "layout" ? pad.layoutLabel
+                    : key.name === "space" ? ""
+                    : gl ? gl[icon ? 0 : 1] : pad.words[key.name] ?? key.name.toUpperCase()
+                color: key.ink
+                font.family: icon ? pad.iconFamily : pad.family
+                font.styleName: icon ? "" : "Regular"
+                font.variableAxes: icon ? pad.iconAxes : ({})
+                // Words and labels are small; characters and glyphs are not
+                readonly property bool word: !key.isChar && !icon && (!gl || text.length > 1)
+                readonly property real wordSize: Math.round(Math.min(pad.keyH * 0.28, pad.unit * 0.22))
+                font.pixelSize: key.isChar ? Math.round(pad.keyH * 0.4) : word ? wordSize : Math.round(pad.keyH * 0.42)
+                font.letterSpacing: word ? wordSize * 0.06 : 0
+            }
+            Text {
+                visible: key.isChar && text !== ""
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.topMargin: Math.round(pad.keyH * 0.06)
+                anchors.rightMargin: Math.round(pad.keyH * 0.14)
+                text: key.isChar ? pad.capText(pad.hintFor(key.k.code)) : ""
+                color: key.down ? pad.bg : pad.mute
+                opacity: 0.75
+                font.family: pad.family
+                font.styleName: "Regular"
+                font.pixelSize: Math.max(10, Math.round(pad.keyH * 0.24))
+            }
+        }
     }
 
-    Column {
-        x: pad.pad2
-        y: pad.pad2
-        spacing: pad.gap
-
-        Repeater {
-            model: pad.rows
-
-            Row {
-                id: rowItem
-                required property var modelData
-                spacing: pad.gap
-
-                Repeater {
-                    model: rowItem.modelData
-
-                    Item {
-                        id: key
-                        required property var modelData
-                        readonly property var k: typeof modelData === "number" ? { code: modelData } : modelData
-                        readonly property real w: k.w ?? 1
-                        readonly property bool gapOnly: k.app === true && !pad.apps
-                            || k.name === "layout" && !pad.showLayout || k.name === "hide" && !pad.showHide
-                            || k.name === "float" && !pad.showFloat
-                        readonly property bool isChar: k.code !== undefined
-                        readonly property bool lit: k.name === "shift" && pad.shift || k.name === "caps" && pad.caps
-                            || k.name === "ctrl" && pad.ctrl || k.name === "super" && pad.meta
-                        readonly property bool down: area.pressed
-                        width: pad.unit * w + pad.gap * (w - 1)
-                        height: pad.keyH
-
-                        Rectangle {
-                            visible: !key.gapOnly
-                            anchors.fill: parent
-                            radius: Math.min(12, pad.keyH * 0.22)
-                            color: key.down ? pad.fg : key.lit ? pad.accent : key.isChar || key.k.name === "space" ? pad.keyColor : pad.modColor
-                        }
-                        Text {
-                            visible: !key.gapOnly
-                            anchors.centerIn: parent
-                            readonly property var gl: key.k.name === "float"
-                                ? (pad.floating ? ["dock_to_bottom", "▁"] : ["picture_in_picture", "▭"]) : pad.glyphs[key.k.name]
-                            readonly property bool icon: gl !== undefined && pad.iconFamily !== ""
-                            text: key.isChar ? pad.capText(pad.charFor(key.k.code))
-                                : key.k.name === "layout" ? pad.layoutLabel
-                                : key.k.name === "esc" ? "ESC"
-                                : key.k.name === "ctrl" ? "CTRL"
-                                : key.k.name === "super" ? "SUPER"
-                                : key.k.name === "space" ? ""
-                                : gl ? gl[icon ? 0 : 1] : ""
-                            color: key.down ? pad.bg : key.lit ? pad.accentFg : key.isChar ? pad.fg : pad.mute
-                            font.family: icon ? pad.iconFamily : pad.family
-                            font.styleName: icon ? "" : "Regular"
-                            font.variableAxes: icon ? pad.iconAxes : ({})
-                            // Unicode stand-ins (no icon font) are a glyph or a word
-                            readonly property bool word: !key.isChar && !icon && text.length > 1
-                            font.pixelSize: key.isChar ? Math.round(pad.keyH * 0.4)
-                                : word || !gl ? Math.round(pad.keyH * 0.28) : Math.round(pad.keyH * 0.42)
-                            font.letterSpacing: key.isChar ? 0 : Math.round(pad.keyH * 0.28) * 0.08
-                        }
-                        MouseArea {
-                            id: area
-                            enabled: !key.gapOnly
-                            anchors.fill: parent
-                            onPressed: {
-                                if (key.k.name === "backspace") {
-                                    pad.holdMods = pad.takeMods();
-                                    pad.backspace();
-                                    repeat.interval = 420;
-                                    repeat.start();
-                                }
-                            }
-                            onReleased: repeat.stop()
-                            onCanceled: repeat.stop()
-                            onClicked: if (key.k.name !== "backspace") pad.press(key.k)
-                        }
-                        Timer {
-                            id: repeat
-                            repeat: true
-                            onTriggered: {
-                                interval = 60;
-                                pad.backspace();
-                            }
-                        }
-                    }
-                }
-            }
+    // Takes every touch and click on the keyboard: none reach the page below
+    MultiPointTouchArea {
+        anchors.fill: parent
+        onPressed: points => {
+            for (const p of points)
+                pad.pressKey(p.pointId, pad.keyAt(p.x, p.y));
+        }
+        onReleased: points => {
+            for (const p of points)
+                pad.liftKey(p.pointId, pad.keyAt(p.x, p.y));
+        }
+        onCanceled: points => {
+            for (const p of points)
+                pad.liftKey(p.pointId, -1);
         }
     }
 }

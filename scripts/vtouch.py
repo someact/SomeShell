@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Virtual multitouch screen through uinput, for scripted touch tests.
 # Usage: vtouch.py "<cmd>; <cmd>; ..."
-#   down X Y | move X Y | up | wait SEC | tap X Y | hold X Y SEC | swipe X1 Y1 X2 Y2 SEC
+#   down X Y | move X Y | up | down2 X Y | up2 (a second finger) | wait SEC | tap X Y | hold X Y SEC | swipe X1 Y1 X2 Y2 SEC
 # X and Y are 0..1 fractions of the raw panel, before Hyprland's
 # touchdevice transform. Tablet (DSI-1, transform 3, 1440x900 logical):
 # logical (x, y) -> raw (1 - y/900, x/1440). Needs the input group (uinput).
@@ -47,6 +47,14 @@ def up():
     emit(EV_ABS, ABS_MT_SLOT, 0); emit(EV_ABS, ABS_MT_TRACKING_ID, -1)
     emit(EV_KEY, BTN_TOUCH, 0); syn()
 
+# A second finger, down or up while the first one is on the screen
+def down2(x, y):
+    tid[0] += 1
+    emit(EV_ABS, ABS_MT_SLOT, 1); emit(EV_ABS, ABS_MT_TRACKING_ID, tid[0])
+    emit(EV_ABS, ABS_MT_POSITION_X, int(x * (W - 1))); emit(EV_ABS, ABS_MT_POSITION_Y, int(y * (H - 1))); syn()
+def up2():
+    emit(EV_ABS, ABS_MT_SLOT, 1); emit(EV_ABS, ABS_MT_TRACKING_ID, -1); syn()
+
 try:
     for cmd in sys.argv[1].split(";"):
         a = cmd.split()
@@ -55,6 +63,8 @@ try:
         if a[0] == "down": down(f[0], f[1])
         elif a[0] == "move": pos(f[0], f[1])
         elif a[0] == "up": up()
+        elif a[0] == "down2": down2(f[0], f[1])
+        elif a[0] == "up2": up2()
         elif a[0] == "wait": time.sleep(f[0])
         elif a[0] == "tap": down(f[0], f[1]); time.sleep(0.08); up()
         elif a[0] == "hold": down(f[0], f[1]); time.sleep(f[2]); up()

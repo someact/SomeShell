@@ -436,6 +436,11 @@ Scope {
         function toggle(): void { Ui.toggleOsk(); }
         // Docked along the bottom, or floating (dragged by its grip)
         function float(on: bool): void { Config.osk.floating = on; }
+        // Where a key is on the monitor, by name ("up") or key code ("30")
+        function key(which: string): string {
+            const p = Ui.oskWindow?.keyCenter(which);
+            return p ? p.x + " " + p.y : "";
+        }
         function state(): string {
             const w = Ui.oskWindow;
             return JSON.stringify({ shown: Ui.osk, auto: Ui.oskAuto, window: w !== null,
