@@ -123,7 +123,7 @@ async fn peer_name(system: &Option<Connection>, address: &str) -> String {
 }
 
 /// A free name in a folder: photo.jpg, photo-2.jpg, …
-fn free_path(folder: &Path, name: &str) -> PathBuf {
+pub(crate) fn free_path(folder: &Path, name: &str) -> PathBuf {
     // Only the last part of what the sender calls it
     let name = Path::new(name).file_name().and_then(|n| n.to_str()).filter(|n| !n.is_empty() && *n != "..").unwrap_or("received");
     let first = folder.join(name);

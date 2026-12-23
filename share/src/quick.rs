@@ -4,10 +4,16 @@
 //! sheet, and the Share page lists phones found nearby to send to.
 //!
 //! Events use the same names as the Bluetooth ones, with "via":"quick".
+//!
+//! rqs_lib writes straight into its download folder, under names it does not
+//! tell, and leaves a cut-off file there when a transfer stops. So each
+//! transfer gets a hidden folder of its own beside the received files
+//! (`.someshell-share-<pid>/<n>`), made when it is accepted: complete files
+//! move out under a free name, and the rest goes with the folder.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 use rqs_lib::channel::{ChannelAction, ChannelDirection, ChannelMessage, TransferType};
@@ -15,7 +21,7 @@ use rqs_lib::{EndpointInfo, OutboundPayload, SendInfo, State, Visibility, RQS};
 use serde_json::json;
 use tokio::sync::{broadcast, mpsc, Mutex};
 
-use crate::{emit, Shared};
+use crate::{emit, free_path, Shared};
 
 pub struct Quick {
     rqs: Mutex<RQS>,
@@ -25,6 +31,12 @@ pub struct Quick {
     ids: Mutex<HashMap<u32, String>>,
     // The transfers running now by direction (to cancel one)
     current: Mutex<HashMap<&'static str, String>>,
+    // Where received files end up, the hidden folder beside them, and the
+    // folder in it of each transfer that was offered
+    folder: PathBuf,
+    parts: PathBuf,
+    part: AtomicU32,
+    taking: Mutex<HashMap<String, PathBuf>>,
     scanning: Mutex<bool>,
     // The Quick Share broadcast while looking for phones (dropping it stops it)
     advert: Mutex<Option<bluer::adv::AdvertisementHandle>>,
@@ -65,9 +77,31 @@ fn names(m: &rqs_lib::channel::ChannelMessage) -> (String, String, u64, u64) {
     (name, peer, meta.total_bytes, meta.ack_bytes)
 }
 
+/// rqs_lib joins the sender's file name to the folder as it is: only a plain
+/// name stays inside it
+fn plain(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
+}
+
+const PARTS: &str = ".someshell-share-";
+
+/// Hidden folders of helpers that are gone (a crash while receiving)
+fn clear_old(folder: &Path) {
+    let Ok(list) = std::fs::read_dir(folder) else { return };
+    for e in list.flatten() {
+        let name = e.file_name();
+        let Some(pid) = name.to_str().and_then(|n| n.strip_prefix(PARTS)).and_then(|p| p.parse::<u32>().ok()) else { continue };
+        if e.file_type().is_ok_and(|t| t.is_dir()) && !Path::new(&format!("/proc/{pid}")).exists() {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 impl Quick {
     pub async fn start(folder: PathBuf) -> Result<Arc<Quick>, String> {
-        let mut rqs = RQS::new(Visibility::Visible, None, Some(folder));
+        clear_old(&folder);
+        let parts = folder.join(format!("{PARTS}{}", std::process::id()));
+        let mut rqs = RQS::new(Visibility::Visible, None, Some(parts.join("0")));
         let (send, _) = rqs.run().await.map_err(|e| e.to_string())?;
         let messages = rqs.message_sender.clone();
         Ok(Arc::new(Quick {
@@ -76,6 +110,10 @@ impl Quick {
             messages,
             ids: Mutex::new(HashMap::new()),
             current: Mutex::new(HashMap::new()),
+            folder,
+            parts,
+            part: AtomicU32::new(0),
+            taking: Mutex::new(HashMap::new()),
             scanning: Mutex::new(false),
             advert: Mutex::new(None),
         }))
@@ -105,6 +143,20 @@ impl Quick {
             match state {
                 State::WaitingForUserConsent if inbound && !repeat => {
                     let meta = m.meta.clone().unwrap_or_default();
+                    // The next transfer gets a folder of its own
+                    let next = self.part.fetch_add(1, Ordering::SeqCst) + 1;
+                    self.rqs.lock().await.set_download_path(Some(self.parts.join(next.to_string())));
+                    if let Some(files) = meta.files.as_ref() {
+                        let part = PathBuf::from(meta.destination.clone().unwrap_or_default());
+                        let mut taking = self.taking.lock().await;
+                        // (two offers at the same moment could share one: the second is refused)
+                        if !files.iter().all(|f| plain(f)) || !part.starts_with(&self.parts) || taking.values().any(|p| *p == part) {
+                            drop(taking);
+                            self.reply(m.id.clone(), ChannelAction::RejectTransfer);
+                            continue;
+                        }
+                        taking.insert(m.id.clone(), part);
+                    }
                     let id = shared.next.fetch_add(1, Ordering::SeqCst);
                     self.ids.lock().await.insert(id, m.id.clone());
                     let count = meta.files.as_ref().map(|f| f.len()).unwrap_or(0);
@@ -127,7 +179,6 @@ impl Quick {
                 }
                 State::Finished if !repeat => {
                     seen.remove(&m.id);
-                    self.over(&m.id).await;
                     let meta = m.meta.clone().unwrap_or_default();
                     if inbound {
                         if let Some(text) = meta.text_payload.clone() {
@@ -140,14 +191,21 @@ impl Quick {
                             emit(json!({"ev": "text", "via": "quick", "kind": kind, "text": text, "peer": peer}));
                         } else {
                             let files = meta.files.clone().unwrap_or_default();
-                            let folder = meta.destination.clone().unwrap_or_default();
-                            let path = files.first().map(|f| format!("{folder}/{f}")).unwrap_or(folder.clone());
-                            emit(json!({"ev": "done", "via": "quick", "dir": "receive", "name": name, "path": path, "folder": folder, "count": files.len(), "peer": peer}));
+                            match self.store(&m.id, &files).await {
+                                Ok(saved) => {
+                                    let path = saved.first().unwrap_or(&self.folder);
+                                    let name = if saved.len() == 1 { path.file_name().unwrap_or_default().to_string_lossy().into_owned() } else { name };
+                                    emit(json!({"ev": "done", "via": "quick", "dir": "receive", "name": name, "path": path, "folder": self.folder, "count": saved.len(), "peer": peer}));
+                                }
+                                Err(e) => emit(json!({"ev": "error", "via": "quick", "dir": "receive", "message": e, "peer": peer})),
+                            }
                         }
                     } else {
                         let count = meta.files.as_ref().map(|f| f.len()).unwrap_or(1);
                         emit(json!({"ev": "finished", "via": "quick", "dir": "send", "sent": count, "count": count, "peer": peer}));
                     }
+                    // (last: it throws away what was not stored)
+                    self.over(&m.id).await;
                 }
                 State::Rejected if !repeat => {
                     seen.remove(&m.id);
@@ -184,6 +242,7 @@ impl Quick {
     /// A transfer is over: nothing to cancel, and an offer that went away
     /// unanswered (the phone called it off) is taken back. True when it was one
     async fn over(&self, rid: &str) -> bool {
+        self.discard(rid).await;
         self.current.lock().await.retain(|_, v| v != rid);
         let mut ids = self.ids.lock().await;
         let gone: Vec<u32> = ids.iter().filter(|(_, v)| *v == rid).map(|(k, _)| *k).collect();
@@ -192,6 +251,43 @@ impl Quick {
             emit(json!({"ev": "declined", "id": id}));
         }
         !gone.is_empty()
+    }
+
+    /// The files of a complete transfer, moved to where they belong
+    async fn store(&self, rid: &str, files: &[String]) -> Result<Vec<PathBuf>, String> {
+        let Some(part) = self.taking.lock().await.remove(rid) else { return Err("The files were not found".into()) };
+        let mut saved: Vec<PathBuf> = Vec::new();
+        for f in files {
+            let from = part.join(f);
+            // (two of one name in a transfer: rqs_lib writes them into one)
+            if !from.exists() {
+                continue;
+            }
+            let to = free_path(&self.folder, f);
+            // What cannot be moved stays where it is, and is told
+            std::fs::rename(&from, &to).map_err(|e| format!("{} is still in {}: {e}", f, part.display()))?;
+            saved.push(to);
+        }
+        let _ = std::fs::remove_dir(&part);
+        let _ = std::fs::remove_dir(&self.parts);
+        if saved.is_empty() { Err("The files were not found".into()) } else { Ok(saved) }
+    }
+
+    /// A transfer that did not complete: what came of it goes
+    async fn discard(&self, rid: &str) {
+        if let Some(part) = self.taking.lock().await.remove(rid) {
+            let _ = std::fs::remove_dir_all(&part);
+            let _ = std::fs::remove_dir(&self.parts);
+        }
+    }
+
+    fn reply(&self, rid: String, action: ChannelAction) {
+        let _ = self.messages.send(ChannelMessage {
+            id: rid,
+            direction: ChannelDirection::FrontToLib,
+            action: Some(action),
+            ..Default::default()
+        });
     }
 
     /// Receiving: visible on the network (on) or not (off). Looking for
@@ -206,13 +302,11 @@ impl Quick {
         if yes {
             // Running from here on: it can be cancelled, and a lost connection is told
             self.current.lock().await.insert("receive", rid.clone());
+            if let Some(part) = self.taking.lock().await.get(&rid) {
+                let _ = std::fs::create_dir_all(part);
+            }
         }
-        let _ = self.messages.send(ChannelMessage {
-            id: rid,
-            direction: ChannelDirection::FrontToLib,
-            action: Some(if yes { ChannelAction::AcceptTransfer } else { ChannelAction::RejectTransfer }),
-            ..Default::default()
-        });
+        self.reply(rid, if yes { ChannelAction::AcceptTransfer } else { ChannelAction::RejectTransfer });
         true
     }
 
@@ -267,5 +361,35 @@ impl Quick {
             ..Default::default()
         });
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_plain_names() {
+        for ok in ["a.jpg", "..a", "a b #1.png", "ภาพ.png", "a\\b"] {
+            assert!(plain(ok), "{ok}");
+        }
+        for bad in ["", ".", "..", "/etc/x", "../x", "a/b", "a/../../x"] {
+            assert!(!plain(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn clears_only_dead_helpers() {
+        let d = std::env::temp_dir().join(format!("someshell-share-test-{}", std::process::id()));
+        for n in [format!("{PARTS}{}", std::process::id()), format!("{PARTS}4194999"), format!("{PARTS}abc"), "photos".into()] {
+            std::fs::create_dir_all(d.join(n).join("1")).unwrap();
+        }
+        clear_old(&d);
+        let mut left: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        let mut want = vec![format!("{PARTS}{}", std::process::id()), format!("{PARTS}abc"), "photos".to_string()];
+        want.sort();
+        std::fs::remove_dir_all(&d).unwrap();
+        assert_eq!(left, want);
     }
 }
