@@ -235,8 +235,13 @@ Scope {
             send({ cmd: "react", on: reacting });
         }
     }
+    // Paused everywhere: nothing to tell until it goes on
+    readonly property bool asleep: {
+        const on = Object.values(sentPause);
+        return on.length > 0 && on.every(p => p);
+    }
     function sendMedia() {
-        if (mediaNow && ready)
+        if (mediaNow && ready && !asleep)
             send(Object.assign({ position: Media.positionNow() }, mediaNow));
     }
     onReactingChanged: syncPage()
@@ -244,10 +249,15 @@ Scope {
     // Only while a page shows what plays does the position tick
     property bool watching: false
     function watch() {
-        if (watching === wantsMedia)
+        const want = wantsMedia && !asleep;
+        if (watching === want)
             return;
-        watching = wantsMedia;
-        Media.watchers += wantsMedia ? 1 : -1;
+        watching = want;
+        Media.watchers += want ? 1 : -1;
+    }
+    onAsleepChanged: {
+        watch();
+        sendMedia();
     }
     onWantsMediaChanged: watch()
     Component.onDestruction: if (watching) Media.watchers--
@@ -347,8 +357,9 @@ Scope {
                 return;
             }
             // Ended before it was ready with an error: the wallpaper itself
-            // did not load (somewall exits 1); no restart
-            if (!eng.everReady && status === 0 && code !== 0) {
+            // did not load (somewall exits 1); no restart. 70: a page's process
+            // crashed, which counts as a crash
+            if (!eng.everReady && status === 0 && code !== 0 && code !== 70) {
                 console.warn("somewall could not load", eng.path);
                 eng.failed(eng.path, eng.reason);
                 eng.reason = "";

@@ -525,7 +525,8 @@ void VideoDecoder::decode_loop() {
     int sws_w = 0, sws_h = 0;
     AVPixelFormat sws_fmt = AV_PIX_FMT_NONE;
     int frames_out = 0;
-    int hw_errors = 0;
+    int hw_errors = 0, read_errors = 0;
+    int round_start = 0, empty_rounds = 0; // frames_out when this round began; rounds without a picture
 
     using clock = std::chrono::steady_clock;
     auto frame_dur = std::chrono::duration<double>(1.0 / fps_);
@@ -548,24 +549,22 @@ void VideoDecoder::decode_loop() {
         }
 
         int ret = av_read_frame(impl_->fmt, pkt);
-        if (ret == AVERROR_EOF) {
-            // Seamless loop back to start
-            av_seek_frame(impl_->fmt, impl_->vidx, 0, AVSEEK_FLAG_BACKWARD);
-            avcodec_flush_buffers(impl_->dec);
-            continue;
-        }
-        if (ret < 0) {
+        // A file that cannot be read on from here ends here
+        if (ret < 0 && ret != AVERROR_EOF && ++read_errors < 20) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
             continue;
         }
-        if (pkt->stream_index != impl_->vidx) {
+        const bool at_end = ret < 0;
+        read_errors = 0;
+        if (!at_end && pkt->stream_index != impl_->vidx) {
             av_packet_unref(pkt);
             continue;
         }
 
-        ret = avcodec_send_packet(impl_->dec, pkt);
-        av_packet_unref(pkt);
-        if (ret < 0 && ret != AVERROR(EAGAIN)) {
+        // At the end: ask for the pictures the decoder still holds
+        ret = avcodec_send_packet(impl_->dec, at_end ? nullptr : pkt);
+        if (!at_end) av_packet_unref(pkt);
+        if (!at_end && ret < 0 && ret != AVERROR(EAGAIN)) {
             if (hw_ && frames_out == 0 && ++hw_errors >= 3) fall_back();
             continue;
         }
@@ -612,7 +611,11 @@ void VideoDecoder::decode_loop() {
                 out->format = AV_PIX_FMT_YUV420P;
                 out->width = frame->width;
                 out->height = frame->height;
-                av_frame_get_buffer(out, 0);
+                if (!impl_->sws || av_frame_get_buffer(out, 0) < 0) {
+                    av_frame_free(&out);
+                    av_frame_unref(frame);
+                    break;
+                }
                 sws_scale(impl_->sws, frame->data, frame->linesize, 0, frame->height, out->data, out->linesize);
                 av_frame_copy_props(out, frame);
             }
@@ -620,15 +623,16 @@ void VideoDecoder::decode_loop() {
             ++frames_out;
 
             // Pace playback to the video's own frame rate
+            const auto step = std::chrono::duration_cast<clock::duration>(frame_dur / std::max(0.1f, speed_.load()));
             auto now = clock::now();
+            // Never longer than a frame, whatever the clock did
+            if (next_pts_time - now > step + std::chrono::milliseconds(200)) next_pts_time = now;
             if (next_pts_time > now) {
-                if (next_pts_time - now < std::chrono::milliseconds(200)) {
-                    std::this_thread::sleep_until(next_pts_time);
-                } else {
-                    next_pts_time = now;
-                }
+                // A frame can last seconds (slow, or one a second): closing must not wait for it
+                std::unique_lock<std::mutex> lk(pause_mtx_);
+                pause_cv_.wait_until(lk, next_pts_time, [&] { return !running_.load(); });
             }
-            next_pts_time += std::chrono::duration_cast<clock::duration>(frame_dur / std::max(0.1f, speed_.load()));
+            next_pts_time += step;
 
             {
                 std::lock_guard<std::mutex> lk(frame_mtx_);
@@ -640,6 +644,17 @@ void VideoDecoder::decode_loop() {
             }
             uint64_t one = 1;
             if (frame_fd_ >= 0) (void)!::write(frame_fd_, &one, sizeof(one));
+        }
+
+        if (at_end && running_.load()) { // else no decoder may be left
+            // Seamless loop back to start
+            const int shown = frames_out - round_start;
+            round_start = frames_out;
+            empty_rounds = shown == 0 ? empty_rounds + 1 : 0;
+            // One picture, or none any more: it stays, there is nothing to decode
+            if (shown == 1 || empty_rounds >= 3) break;
+            av_seek_frame(impl_->fmt, impl_->vidx, 0, AVSEEK_FLAG_BACKWARD);
+            avcodec_flush_buffers(impl_->dec);
         }
     }
 

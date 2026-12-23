@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QLocalSocket>
 #include <QNetworkAccessManager>
+#include <QMutex>
 #include <QObject>
 #include <QPointer>
 #include <QQuickView>
@@ -48,6 +49,8 @@ public:
 private:
     bool allowed(const QString &file) const;
     static bool local(const QString &host);
+    // Requests may be asked about on another thread than the settings change on
+    mutable QMutex mutex_;
     QString root_;
     QStringList chosen_;
 };

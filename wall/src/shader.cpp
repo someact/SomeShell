@@ -319,7 +319,7 @@ std::string ShaderCache::preprocess(const std::string& src,
                                     meta.material_to_uniform[to_lower(um.material_key)] = um.glsl_name;
                                 }
                                 if (mj.has("default")) {
-                                    um.default_val = mj["default"];
+                                    um.default_val = mj["default"].typed(); // read on every frame
                                 }
                                 if (tok1 == "sampler2D" && tok2.rfind("g_Texture", 0) == 0) {
                                     int slot = std::atoi(tok2.c_str() + 9);

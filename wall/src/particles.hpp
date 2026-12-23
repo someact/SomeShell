@@ -62,6 +62,14 @@ struct ParticleSystem {
     ParticleSystem& operator=(const ParticleSystem&) = delete;
 
 private:
+    struct ParticleVertex {
+        float px, py, pz;       // loc 0: a_Position
+        float u, v, rotz, size; // loc 1: a_TexCoordVec4
+        float r, g, b, a;       // loc 2: a_Color
+        float rotx, roty;       // loc 3: a_TexCoordC2
+        float vx, vy, vz, life; // loc 4: a_TexCoordVec4C1
+    };
+
     struct Particle {
         glm::vec3 pos{0.0f};
         glm::vec3 vel{0.0f};
@@ -108,10 +116,15 @@ private:
         Json config;
     };
 
+    // Read once: every particle goes through every operator on every frame.
+    // What the numbers mean: read_operator()
     struct Operator {
-        std::string name;
-        Json config;
+        enum Kind { Movement, AngularMovement, AlphaFade, AlphaChange, SizeChange, ColorChange, Turbulence, Vortex, OscillateSize, OscillateAlpha, OscillatePosition } kind;
+        float a = 0.0f, b = 0.0f, c = 0.0f, d = 0.0f;
+        glm::vec3 v{0.0f}, w{0.0f};
+        int control_point = 0;
     };
+    void read_operator(const Json& c);
 
     void spawn_particle(const Emitter& em);
     void init_particle(Particle& p, const Emitter& em);
@@ -132,6 +145,7 @@ private:
     std::vector<Initializer> initializers_;
     std::vector<Operator> operators_;
     std::vector<Particle> particles_;
+    std::vector<ParticleVertex> verts_; // kept between frames
 
     // Material / shader
     CompiledShader* shader_ = nullptr;

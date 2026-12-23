@@ -38,6 +38,19 @@ uint32_t next_utf8(const std::string& s, size_t& i) {
     return '?';
 }
 
+// How much of a pixel a glyph covers. Fonts made of pictures give one bit
+// each, or color with the coverage last
+uint8_t coverage(const FT_Bitmap& bm, unsigned row, unsigned col) {
+    // Rows upward: the first one is the last in memory
+    const uint8_t* line = bm.buffer + static_cast<std::ptrdiff_t>(bm.pitch) * (bm.pitch < 0 ? static_cast<int>(row) - static_cast<int>(bm.rows) + 1 : static_cast<int>(row));
+    switch (bm.pixel_mode) {
+        case FT_PIXEL_MODE_GRAY: return line[col];
+        case FT_PIXEL_MODE_MONO: return line[col / 8] & (0x80 >> (col % 8)) ? 255 : 0;
+        case FT_PIXEL_MODE_BGRA: return line[col * 4 + 3];
+        default: return 0;
+    }
+}
+
 } // namespace
 
 TextRenderer::TextRenderer() {
@@ -49,6 +62,7 @@ TextRenderer::TextRenderer() {
 }
 
 TextRenderer::~TextRenderer() {
+    clear();
     if (ft_lib_) {
         FT_Done_FreeType(static_cast<FT_Library>(ft_lib_));
         ft_lib_ = nullptr;
@@ -95,20 +109,42 @@ std::string TextRenderer::system_font(const std::string& font_spec) {
     return path;
 }
 
+void TextRenderer::clear() {
+    for (auto& [spec, face] : faces_)
+        if (face) FT_Done_Face(static_cast<FT_Face>(face));
+    faces_.clear();
+    fonts_.clear();
+}
+
+void* TextRenderer::face_for(const Vfs& vfs, const std::string& font_spec) {
+    if (auto it = faces_.find(font_spec); it != faces_.end()) return it->second;
+    const auto lib = static_cast<FT_Library>(ft_lib_);
+    FT_Face face = nullptr;
+    const auto* data = packed_font(vfs, font_spec);
+    if (!data || FT_New_Memory_Face(lib, data->data(), static_cast<FT_Long>(data->size()), 0, &face) != 0) {
+        const std::string path = system_font(font_spec);
+        if (path.empty() || FT_New_Face(lib, path.c_str(), 0, &face) != 0) face = nullptr;
+    }
+    faces_[font_spec] = face;
+    return face;
+}
+
 bool TextRenderer::render_to_texture(const Vfs& vfs, const std::string& text, const TextStyle& style,
                                      GLuint& tex_id, int& out_w, int& out_h) {
     if (!ft_lib_) return false;
-    FT_Face face = nullptr;
-    const auto* data = packed_font(vfs, style.font);
-    if (!data || FT_New_Memory_Face(static_cast<FT_Library>(ft_lib_), data->data(), static_cast<FT_Long>(data->size()), 0, &face) != 0) {
-        const std::string path = system_font(style.font);
-        if (path.empty() || FT_New_Face(static_cast<FT_Library>(ft_lib_), path.c_str(), 0, &face) != 0) return false;
-    }
+    const auto face = static_cast<FT_Face>(face_for(vfs, style.font));
+    if (!face) return false;
 
     // Wallpaper Engine's points are at 300 dpi (measured: the sizes it saves
     // for its text layers are the text's at exactly that)
     const int px_h = std::clamp(static_cast<int>(style.points * 300.0f / 72.0f + 0.5f), 4, 2048);
-    FT_Set_Pixel_Sizes(face, 0, static_cast<FT_UInt>(px_h));
+    // A font of pictures has only its own sizes: the largest, rather than nothing
+    if (FT_Set_Pixel_Sizes(face, 0, static_cast<FT_UInt>(px_h)) != 0 && face->num_fixed_sizes > 0) {
+        int best = 0;
+        for (int i = 1; i < face->num_fixed_sizes; ++i)
+            if (face->available_sizes[i].height > face->available_sizes[best].height) best = i;
+        FT_Select_Size(face, best);
+    }
 
     auto width_of = [&](const std::string& t) {
         int pen = 0;
@@ -197,13 +233,13 @@ bool TextRenderer::render_to_texture(const Vfs& vfs, const std::string& text, co
                 int gx = pen_x + g->bitmap_left;
                 int gy = baseline_y - g->bitmap_top;
 
-                for (unsigned int row = 0; row < bm.rows; ++row) {
+                for (unsigned int row = 0; bm.buffer && row < bm.rows; ++row) {
                     int dy = gy + static_cast<int>(row);
                     if (dy < 0 || dy >= h) continue;
                     for (unsigned int col = 0; col < bm.width; ++col) {
                         int dx = gx + static_cast<int>(col);
                         if (dx < 0 || dx >= w) continue;
-                        uint8_t a = bm.buffer[row * bm.pitch + col];
+                        uint8_t a = coverage(bm, row, col);
                         if (a == 0) continue;
                         size_t idx = (static_cast<size_t>(dy) * w + dx) * 4;
                         rgba[idx + 3] = std::max(rgba[idx + 3], a);
@@ -213,8 +249,6 @@ bool TextRenderer::render_to_texture(const Vfs& vfs, const std::string& text, co
             }
         }
     }
-
-    FT_Done_Face(face);
 
     if (!tex_id) glGenTextures(1, &tex_id);
     glBindTexture(GL_TEXTURE_2D, tex_id);

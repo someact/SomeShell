@@ -114,6 +114,9 @@ Item {
     }
     onPausedChanged: {
         if (paused) {
+            // Not loaded yet: it goes on to its first picture (onStartedChanged)
+            if (!started)
+                return;
             run("window.__someshell?.paused(true)");
             freeze.restart();
             return;

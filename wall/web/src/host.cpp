@@ -52,8 +52,12 @@ double contrast(const QColor &a, const QColor &b) {
 
 // ── Gate ────────────────────────────────────────────────────────────────
 
-void Gate::setRoot(const QString &dir) { root_ = QFileInfo(dir).canonicalFilePath(); }
+void Gate::setRoot(const QString &dir) {
+    const QMutexLocker lock(&mutex_);
+    root_ = QFileInfo(dir).canonicalFilePath();
+}
 void Gate::setChosen(const QStringList &paths) {
+    const QMutexLocker lock(&mutex_);
     chosen_.clear();
     for (const auto &p : paths) {
         const QString c = QFileInfo(p).canonicalFilePath();
@@ -64,6 +68,7 @@ bool Gate::allowed(const QString &file) const {
     // The real place of the file: ".." and links cannot lead out
     const QString c = QFileInfo(file).canonicalFilePath();
     if (c.isEmpty()) return false;
+    const QMutexLocker lock(&mutex_);
     if (!root_.isEmpty() && c.startsWith(root_ + '/')) return true;
     for (const auto &p : chosen_)
         if (c == p || c.startsWith(p + '/')) return true;

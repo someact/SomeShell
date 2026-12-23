@@ -86,8 +86,11 @@ ScriptEngine::ScriptEngine(Scene& scene) : scene_(scene) {
 ScriptEngine::~ScriptEngine() {
     if (!ctx_) return;
     limit(2.0);
+    // By number: what runs here may add a layer, and with it scripts
+    for (size_t i = 0; i < scripts_.size(); ++i) {
+        if (scripts_[i]->started && !scripts_[i]->dead) call(*scripts_[i], Destroy, 0, nullptr);
+    }
     for (auto& s : scripts_) {
-        if (s->started && !s->dead) call(*s, Destroy, 0, nullptr);
         for (auto& f : s->on) JS_FreeValue(ctx_, f);
         JS_FreeValue(ctx_, s->module);
     }
@@ -113,7 +116,8 @@ void ScriptEngine::add(const Target& t, const std::string& source, const Json& p
 }
 
 void ScriptEngine::forget(SceneObject* obj) {
-    for (auto& s : scripts_) {
+    for (size_t i = 0; i < scripts_.size(); ++i) { // by number: see above
+        Script* s = scripts_[i].get();
         if (s->target.obj != obj) continue;
         if (s->started && !s->dead) call(*s, Destroy, 0, nullptr);
         s->dead = true;

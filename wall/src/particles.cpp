@@ -55,14 +55,6 @@ float vnoise3(const glm::vec3& p) {
     return lerp_f(lerp_f(x00, x10, fy), lerp_f(x01, x11, fy), fz);
 }
 
-struct ParticleVertex {
-    float px, py, pz;       // loc 0: a_Position
-    float u, v, rotz, size; // loc 1: a_TexCoordVec4
-    float r, g, b, a;       // loc 2: a_Color
-    float rotx, roty;       // loc 3: a_TexCoordC2
-    float vx, vy, vz, life; // loc 4: a_TexCoordVec4C1
-};
-
 } // namespace
 
 ParticleSystem::~ParticleSystem() {
@@ -87,7 +79,7 @@ bool ParticleSystem::load(const Vfs& vfs,
     Json pj = Json::parse(*text);
     if (!pj.is_object()) return false;
 
-    max_count_ = std::max(1, static_cast<int>(pj["maxcount"].as_int(100) * overrides_.count_mul));
+    max_count_ = static_cast<int>(std::clamp(static_cast<float>(pj["maxcount"].as_int(100)) * overrides_.count_mul, 1.0f, 200000.0f));
     start_time_ = pj["starttime"].as_float(0.0f);
     sequence_mul_ = pj["sequencemultiplier"].as_float(1.0f);
     random_frame_ = (pj["flags"].as_int(0) & 2) != 0;
@@ -134,7 +126,7 @@ bool ParticleSystem::load(const Vfs& vfs,
     // Operators
     operators_.clear();
     for (const auto& oj : pj["operator"].as_array()) {
-        operators_.push_back({oj["name"].as_string(), oj});
+        read_operator(oj);
     }
 
     // Renderer
@@ -170,7 +162,7 @@ bool ParticleSystem::load(const Vfs& vfs,
                     combos[ck] = cv.as_int(0);
                 }
                 for (const auto& [uk, uv] : pass["constantshadervalues"].as_object()) {
-                    constant_uniforms_[uk] = uv;
+                    constant_uniforms_[uk] = uv.typed();
                 }
                 for (const auto& [uk, mk] : pass["usershadervalues"].as_object()) {
                     if (mk.is_string()) user_shader_values_[uk] = mk.as_string();
@@ -204,11 +196,57 @@ bool ParticleSystem::load(const Vfs& vfs,
     return shader_ != nullptr;
 }
 
+void ParticleSystem::read_operator(const Json& c) {
+    Operator op{};
+    const std::string name = c["name"].as_string();
+    // From a to b of its life, the value goes from c to d
+    auto change = [&](Operator::Kind k) {
+        op = {k, c["starttime"].as_float(0.0f), c["endtime"].as_float(1.0f), c["startvalue"].as_float(1.0f), c["endvalue"].as_float(0.0f)};
+    };
+    // a times a second, between c and d
+    auto swing = [&](Operator::Kind k, float low, float high) {
+        op = {k, c["frequencymin"].as_float(2.0f), 0.0f, c["scalemin"].as_float(low), c["scalemax"].as_float(high)};
+    };
+    if (name == "movement") {
+        op = {Operator::Movement, c["drag"].as_float(0.0f)};
+        op.v = c["gravity"].as_vec3(glm::vec3(0.0f));
+    } else if (name == "angularmovement") {
+        op = {Operator::AngularMovement, c["drag"].as_float(0.0f)};
+        op.v = c["force"].as_vec3(glm::vec3(0.0f));
+    } else if (name == "alphafade") {
+        op = {Operator::AlphaFade, c["fadeintime"].as_float(0.5f), c["fadeouttime"].as_float(0.5f)};
+    } else if (name == "alphachange") {
+        change(Operator::AlphaChange);
+    } else if (name == "sizechange") {
+        change(Operator::SizeChange);
+    } else if (name == "colorchange") {
+        change(Operator::ColorChange);
+        op.v = c["startvalue"].as_vec3(glm::vec3(255.0f)) / 255.0f;
+        op.w = c["endvalue"].as_vec3(glm::vec3(255.0f)) / 255.0f;
+    } else if (name == "turbulence") {
+        op = {Operator::Turbulence, c["scale"].as_float(0.01f), c["speedmax"].as_float(c["speedmin"].as_float(50.0f)), c["timescale"].as_float(1.0f)};
+    } else if (name == "vortex") {
+        op = {Operator::Vortex, c["speedinner"].as_float(50.0f)};
+        op.v = c["axis"].as_vec3(glm::vec3(0.0f, 0.0f, 1.0f));
+        op.control_point = c["controlpoint"].as_int(0);
+    } else if (name == "oscillatesize") {
+        swing(Operator::OscillateSize, 0.5f, 1.5f);
+    } else if (name == "oscillatealpha") {
+        swing(Operator::OscillateAlpha, 0.2f, 1.0f);
+    } else if (name == "oscillateposition") {
+        op = {Operator::OscillatePosition, c["frequencymin"].as_float(0.5f), c["scalemin"].as_float(10.0f)};
+        op.v = c["mask"].as_vec3(glm::vec3(1.0f, 1.0f, 0.0f));
+    } else {
+        return;
+    }
+    operators_.push_back(op);
+}
+
 void ParticleSystem::set_user_props(const std::map<std::string, Json>& user_props) {
     for (const auto& [up_key, mat_key] : user_shader_values_) {
         auto it = user_props.find(up_key);
         if (it != user_props.end()) {
-            constant_uniforms_[mat_key] = it->second;
+            constant_uniforms_[mat_key] = it->second.typed();
         }
     }
 }
@@ -390,88 +428,47 @@ void ParticleSystem::update(float dt, const glm::vec3& cursor_local) {
         p.alpha = p.init_alpha;
         p.color = p.init_color;
 
+        auto between = [&](const Operator& op) { return op.b > op.a ? (life_frac - op.a) / (op.b - op.a) : 1.0f; };
+        auto wave = [&](const Operator& op) { return 0.5f + 0.5f * std::sin(p.age * op.a * glm::two_pi<float>()); };
         for (const auto& op : operators_) {
-            const auto& c = op.config;
-            if (op.name == "movement") {
-                float drag = c["drag"].as_float(0.0f);
-                glm::vec3 grav = c["gravity"].as_vec3(glm::vec3(0.0f));
-                p.vel += grav * sim_dt;
-                if (drag > 0.0f) {
-                    p.vel *= std::max(0.0f, 1.0f - drag * sim_dt);
-                }
+            switch (op.kind) {
+            case Operator::Movement:
+                p.vel += op.v * sim_dt;
+                if (op.a > 0.0f) p.vel *= std::max(0.0f, 1.0f - op.a * sim_dt);
                 p.pos += p.vel * sim_dt;
-            } else if (op.name == "angularmovement") {
-                float drag = c["drag"].as_float(0.0f);
-                glm::vec3 force = c["force"].as_vec3(glm::vec3(0.0f));
-                p.ang_vel += force * sim_dt;
-                if (drag > 0.0f) p.ang_vel *= std::max(0.0f, 1.0f - drag * sim_dt);
+                break;
+            case Operator::AngularMovement:
+                p.ang_vel += op.v * sim_dt;
+                if (op.a > 0.0f) p.ang_vel *= std::max(0.0f, 1.0f - op.a * sim_dt);
                 p.rot += p.ang_vel * sim_dt;
-            } else if (op.name == "alphafade") {
-                float fin = c["fadeintime"].as_float(0.5f);
-                float fout = c["fadeouttime"].as_float(0.5f);
+                break;
+            case Operator::AlphaFade: {
                 float mul = 1.0f;
-                if (fin > 0.0f && life_frac < fin) mul *= life_frac / fin;
-                if (fout < 1.0f && life_frac > fout) mul *= (1.0f - life_frac) / std::max(1e-4f, 1.0f - fout);
+                if (op.a > 0.0f && life_frac < op.a) mul *= life_frac / op.a;
+                if (op.b < 1.0f && life_frac > op.b) mul *= (1.0f - life_frac) / std::max(1e-4f, 1.0f - op.b);
                 p.alpha *= std::clamp(mul, 0.0f, 1.0f);
-            } else if (op.name == "alphachange") {
-                float st = c["starttime"].as_float(0.0f);
-                float et = c["endtime"].as_float(1.0f);
-                float sv = c["startvalue"].as_float(1.0f);
-                float ev = c["endvalue"].as_float(0.0f);
-                float t = (et > st) ? (life_frac - st) / (et - st) : 1.0f;
-                p.alpha *= lerp_f(sv, ev, t);
-            } else if (op.name == "sizechange") {
-                float st = c["starttime"].as_float(0.0f);
-                float et = c["endtime"].as_float(1.0f);
-                float sv = c["startvalue"].as_float(1.0f);
-                float ev = c["endvalue"].as_float(0.0f);
-                float t = (et > st) ? (life_frac - st) / (et - st) : 1.0f;
-                p.size *= lerp_f(sv, ev, t);
-            } else if (op.name == "colorchange") {
-                float st = c["starttime"].as_float(0.0f);
-                float et = c["endtime"].as_float(1.0f);
-                glm::vec3 sv = c["startvalue"].as_vec3(glm::vec3(255.0f)) / 255.0f;
-                glm::vec3 ev = c["endvalue"].as_vec3(glm::vec3(255.0f)) / 255.0f;
-                float t = std::clamp((et > st) ? (life_frac - st) / (et - st) : 1.0f, 0.0f, 1.0f);
-                p.color = p.init_color * glm::mix(sv, ev, t);
-            } else if (op.name == "turbulence") {
-                float scale = c["scale"].as_float(0.01f);
-                float speed = c["speedmax"].as_float(c["speedmin"].as_float(50.0f));
-                float tscale = c["timescale"].as_float(1.0f);
-                glm::vec3 sp = p.pos * scale + glm::vec3(p.age * tscale * 0.5f);
+                break;
+            }
+            case Operator::AlphaChange: p.alpha *= lerp_f(op.c, op.d, between(op)); break;
+            case Operator::SizeChange: p.size *= lerp_f(op.c, op.d, between(op)); break;
+            case Operator::ColorChange: p.color = p.init_color * glm::mix(op.v, op.w, std::clamp(between(op), 0.0f, 1.0f)); break;
+            case Operator::Turbulence: {
+                glm::vec3 sp = p.pos * op.a + glm::vec3(p.age * op.c * 0.5f);
                 glm::vec3 accel(vnoise3(sp), vnoise3(sp + glm::vec3(17.3f, 31.7f, 5.1f)), 0.0f);
-                p.vel += accel * speed * sim_dt;
-            } else if (op.name == "vortex") {
-                int cp_id = c["controlpoint"].as_int(0);
-                glm::vec3 center = (cp_id >= 0 && cp_id < static_cast<int>(control_points_.size()))
-                                       ? control_points_[cp_id].pos
-                                       : glm::vec3(0.0f);
-                glm::vec3 axis = c["axis"].as_vec3(glm::vec3(0.0f, 0.0f, 1.0f));
-                float speed = c["speedinner"].as_float(50.0f);
-                glm::vec3 d = p.pos - center;
-                float dist = glm::length(d);
-                if (dist > 1e-3f) {
-                    glm::vec3 tang = glm::normalize(glm::cross(axis, d));
-                    p.vel += tang * speed * sim_dt;
-                }
-            } else if (op.name == "oscillatesize") {
-                float freq = c["frequencymin"].as_float(2.0f);
-                float mn = c["scalemin"].as_float(0.5f);
-                float mx = c["scalemax"].as_float(1.5f);
-                float s = 0.5f + 0.5f * std::sin(p.age * freq * glm::two_pi<float>());
-                p.size *= lerp_f(mn, mx, s);
-            } else if (op.name == "oscillatealpha") {
-                float freq = c["frequencymin"].as_float(2.0f);
-                float mn = c["scalemin"].as_float(0.2f);
-                float mx = c["scalemax"].as_float(1.0f);
-                float s = 0.5f + 0.5f * std::sin(p.age * freq * glm::two_pi<float>());
-                p.alpha *= lerp_f(mn, mx, s);
-            } else if (op.name == "oscillateposition") {
-                float freq = c["frequencymin"].as_float(0.5f);
-                float amp = c["scalemin"].as_float(10.0f);
-                glm::vec3 mask = c["mask"].as_vec3(glm::vec3(1.0f, 1.0f, 0.0f));
-                float s = std::cos(p.age * freq * glm::two_pi<float>()) * amp * sim_dt;
-                p.pos += mask * s;
+                p.vel += accel * op.b * sim_dt;
+                break;
+            }
+            case Operator::Vortex: {
+                const bool known = op.control_point >= 0 && op.control_point < static_cast<int>(control_points_.size());
+                glm::vec3 d = p.pos - (known ? control_points_[static_cast<size_t>(op.control_point)].pos : glm::vec3(0.0f));
+                const glm::vec3 side = glm::cross(op.v, d);
+                // Not on the axis itself: there is no way around from there
+                if (glm::length(d) > 1e-3f && glm::length(side) > 1e-6f) p.vel += glm::normalize(side) * op.a * sim_dt;
+                break;
+            }
+            case Operator::OscillateSize: p.size *= lerp_f(op.c, op.d, wave(op)); break;
+            case Operator::OscillateAlpha: p.alpha *= lerp_f(op.c, op.d, wave(op)); break;
+            case Operator::OscillatePosition: p.pos += op.v * (std::cos(p.age * op.a * glm::two_pi<float>()) * op.b * sim_dt); break;
             }
         }
     }
@@ -532,7 +529,8 @@ void ParticleSystem::render(const glm::mat4& model,
                             float alpha_scale) {
     if (!shader_ || !texture0_) return;
 
-    std::vector<ParticleVertex> verts;
+    auto& verts = verts_;
+    verts.clear();
     verts.reserve(particles_.size() * 4);
 
     static const float kU[4] = {0.0f, 1.0f, 1.0f, 0.0f};

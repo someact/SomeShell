@@ -1756,7 +1756,7 @@ void Scene::draw_material(SceneObject& obj, GLuint picture, const glm::vec2& hal
 
     if (obj.puppet) {
         const auto& bones = obj.puppet->pose();
-        if (GLint l = sh.loc("g_Bones[0]"); l >= 0)
+        if (GLint l = sh.loc("g_Bones[0]"); l >= 0 && !bones.empty())
             glUniformMatrix4x3fv(l, static_cast<GLsizei>(bones.size()), GL_FALSE, glm::value_ptr(bones[0]));
         obj.puppet->draw(uv_max);
     } else {
@@ -1798,6 +1798,7 @@ void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm
         model = glm::translate(glm::mat4(1.0f), glm::vec3(half, 0.0f));
         mvp = proj * view * model;
     }
+    half = glm::max(half, glm::vec2(1e-3f)); // a size of 0: nothing to see, but it is divided by
 
     // Texture padding UV ratio (e.g. 411x326 inside 512x512 POT texture)
     glm::vec2 uv_max(1.0f);
@@ -1812,7 +1813,7 @@ void Scene::draw_image_object(SceneObject& obj, const glm::mat4& view, const glm
         // In a few steps below the screen's size, so layers share buffers
         glm::vec2 size(fb_w, fb_h), px = size;
         if (!whole_screen) {
-            size = obj.puppet || (t0 && !obj.animated_sprite) ? glm::vec2(t0->img_width, t0->img_height) : half * 2.0f;
+            size = t0 && (obj.puppet || !obj.animated_sprite) ? glm::vec2(t0->img_width, t0->img_height) : half * 2.0f;
             if (is_ortho_) {
                 const float per = static_cast<float>(fb_h) / std::max(1.0f, ortho_h_) * std::max(1.0f, cam_zoom_);
                 px = (obj.puppet ? size : half * 2.0f) * glm::vec2(glm::length(glm::vec3(model[0])), glm::length(glm::vec3(model[1]))) * per;

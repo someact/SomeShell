@@ -24,14 +24,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-std::string json_quote(const std::string& v) {
-    std::string o = "\"";
-    for (char c : v) {
-        if (c == '"' || c == '\\') o += '\\';
-        o += c;
-    }
-    return o + "\"";
-}
+std::string json_quote(const std::string& v) { return sw::Json(v).dump(); }
 
 volatile sig_atomic_t g_stop = 0;
 void handle_sig(int) { g_stop = 1; }
@@ -297,17 +290,9 @@ int main(int argc, char** argv) {
     auto mark_dirty = [&]() {
         for (auto& s : app.surfaces()) s->dirty = true;
     };
-    auto json_str = [](const std::string& v) {
-        std::string o = "\"";
-        for (char c : v) {
-            if (c == '"' || c == '\\') o += '\\';
-            o += c;
-        }
-        return o + "\"";
-    };
     auto report = [&](const char* event, const char* extra) {
-        std::cout << "{\"event\":\"" << event << "\",\"type\":" << json_str(scene.type())
-                  << ",\"decoder\":" << json_str(scene.video_decoders())
+        std::cout << "{\"event\":\"" << event << "\",\"type\":" << json_quote(scene.type())
+                  << ",\"decoder\":" << json_quote(scene.video_decoders())
                   << ",\"cursor\":" << (scene.uses_cursor() ? "true" : "false")
                   << ",\"wants\":" << [&] {
                          std::string o;
@@ -315,7 +300,7 @@ int main(int argc, char** argv) {
                          return "[" + o + "]";
                      }()
                   << ",\"fps\":" << target_fps << ",\"scale\":" << app.render_scale()
-                  << ",\"fit\":" << json_str(fit) << ",\"speed\":" << speed
+                  << ",\"fit\":" << json_quote(fit) << ",\"speed\":" << speed
                   << ",\"texres\":" << scene.texture_divisor()
                   << ",\"paused\":" << (global_paused ? "true" : "false") << extra << "}\n" << std::flush;
     };
