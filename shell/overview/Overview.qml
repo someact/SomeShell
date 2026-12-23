@@ -103,10 +103,20 @@ PanelWindow {
                 title: c.title
             });
         }
-        monitors = mons;
-        wsMonitor = wsm;
-        windows = wins;
-        scratch = sp;
+        // Only what changed: a new list makes its pages and pictures again
+        const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        if (!same(monitors, mons))
+            monitors = mons;
+        if (!same(wsMonitor, wsm))
+            wsMonitor = wsm;
+        if (!same(scratch, sp))
+            scratch = sp;
+        // (a page whose windows stayed keeps its list, see OverviewPage)
+        for (const id in wins)
+            if (same(windows[id], wins[id]))
+                wins[id] = windows[id];
+        if (!same(windows, wins))
+            windows = wins;
         if (!loaded) {
             loaded = true;
             sel = current;
@@ -124,8 +134,22 @@ PanelWindow {
     Connections {
         target: Hyprland
         function onRawEvent(event) {
+            // Nothing here shows these
+            if (["activelayout", "windowtitle", "openlayer", "closelayer", "submap", "bell", "urgent", "screencast", "screencastv2", "custom"].includes(event.name))
+                return;
+            // A title alone can wait: some change many times a second
+            if (event.name === "windowtitlev2") {
+                if (!titles.running)
+                    titles.start();
+                return;
+            }
             refresh.restart();
         }
+    }
+    Timer {
+        id: titles
+        interval: 1000
+        onTriggered: refresh.restart()
     }
     Timer {
         id: refresh
@@ -757,6 +781,7 @@ PanelWindow {
                 win.showScratch();
             }
         }
+        onCanceled: ptr.reset()
     }
     function wsOf(w) {
         if (!w)
