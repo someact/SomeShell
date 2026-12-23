@@ -64,24 +64,6 @@ function setting(path, default)
     return v
 end
 
--- Monitors from left to right (then top to bottom). Workspace numbers come in
--- groups of 10 per monitor in this order: the left one has 1-10, the next 11-20.
-function monitors_in_order()
-    local list = hl.get_monitors() or {}
-    local function pos(m)
-        local p = m.position
-        if type(p) == "table" then return p.x or p[1] or 0, p.y or p[2] or 0 end
-        return 0, 0
-    end
-    table.sort(list, function(a, b)
-        local ax, ay = pos(a)
-        local bx, by = pos(b)
-        if ax ~= bx then return ax < bx end
-        return ay < by
-    end)
-    return list
-end
-
 -- Workspaces are shared by every monitor: numbers 1..10 (SomeShell.md,
 -- Overview). The number `delta` steps away from the focused one, wrapping
 -- 10 -> 1 and 1 -> 10.

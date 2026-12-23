@@ -318,7 +318,8 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 - [ ] The rest of `agy`'s list for `wall/`: scripts, puppets, text, pausing a web page while it loads (R)
 
 6. Cleanup
-- [ ] Unused code (`monitors_in_order`, `itemFor`, `Theme.bg`/`fg`), old crash reports, docs
+- [x] Unused code (`monitors_in_order`, `itemFor`, `Theme.bg`/`fg`), docs. Done 2026-12-23: nothing else is unnamed
+- [ ] Old crash reports in `~/.cache/quickshell/crashes` (10 MB on the tablet; all but one are Quickshell's known crash on exit)
 
 ## Installer (step 7, 2026-12-22)
 Decision in `SomeShell.md` section 7. `install.sh` in the repo's root.

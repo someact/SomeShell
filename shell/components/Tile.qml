@@ -62,12 +62,13 @@ Item {
         enabled: root.enabled
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        // A right click opens the tile's page; without one it does nothing
+        // A right click opens the tile's page; without one it starts quick
+        // edit, like a long press
         onClicked: event => {
             if (event.button !== Qt.RightButton)
                 root.clicked();
-            else if (root.more)
-                root.opened();
+            else
+                root.kbAlt();
         }
         pressAndHoldInterval: 600
         onPressAndHold: root.held()

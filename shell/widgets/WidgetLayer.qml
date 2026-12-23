@@ -26,18 +26,7 @@ Item {
     width: screen.width
     height: screen.height
 
-    // Items by id, for the card's hit tests
-    function itemFor(id) {
-        for (let i = 0; i < rep.count; i++) {
-            const it = rep.itemAt(i);
-            if (it && it.modelData === id)
-                return it;
-        }
-        return null;
-    }
-
     Repeater {
-        id: rep
         // Ids only: a moved or changed widget keeps its delegate
         model: ScriptModel {
             values: wl.list.map(w => w.id)

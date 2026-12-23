@@ -6,7 +6,7 @@ import Quickshell.Io
 // Colors, type and shapes. Colors come from matugen's palette
 // (~/.local/state/someshell/palette.json), which holds every role in a dark
 // and a light version.
-//   Desktop surfaces (settings window, widgets) follow the mode: Theme.bg, fg...
+//   Desktop surfaces (settings window, widgets) follow the mode: Theme.paper.*
 //   The island and its tabs use the ink set: Theme.ink.bg, Theme.ink.fg...
 Singleton {
     id: root
@@ -22,8 +22,6 @@ Singleton {
 
     // Desktop surfaces
     readonly property var paper: roles(dark ? palette.dark : palette.light, dark)
-    readonly property color bg: paper.bg
-    readonly property color fg: paper.fg
     // Type straight on the wallpaper (bare widgets): light on a dark
     // wallpaper, dark on a light one (set by Wallpaper from its brightness)
     property bool wallDark: true
