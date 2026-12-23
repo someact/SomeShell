@@ -159,8 +159,9 @@
     window.addEventListener("pagehide", () => {
         if (last)
             browser.runtime.sendMessage({ type: "gone" }).catch(() => {});
-    window.addEventListener("pageshow", e => { if (e.persisted) { last = ""; soon(); } });
     });
+    // Back from the browser's page cache: tell it all again
+    window.addEventListener("pageshow", e => { if (e.persisted) { last = ""; soon(); } });
 
     soon();
 })();
