@@ -4,6 +4,7 @@ import qs.core
 // A control panel tile: icon, name and state. Outlined when off, filled with
 // the accent (and rounder) when on. `more` shows an arrow that opens the
 // tile's own page; a right click does the same.
+// Off (`enabled: false`) nothing in it can be pressed, the arrow neither.
 //   Tile { icon: "wifi"; label: "Internet"; sub: "Ethernet"; active: true; more: true }
 Item {
     id: root
@@ -13,7 +14,6 @@ Item {
     property string sub
     property bool active: false
     property bool more: false
-    property bool enabled: true
     // Extra content (a slider, a number), placed freely inside the tile's
     // padding; `reserveBottom` / `reserveRight` keep the text clear of it
     default property alias extra: slot.data
@@ -62,7 +62,13 @@ Item {
         enabled: root.enabled
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: event => event.button === Qt.RightButton && root.more ? root.opened() : root.clicked()
+        // A right click opens the tile's page; without one it does nothing
+        onClicked: event => {
+            if (event.button !== Qt.RightButton)
+                root.clicked();
+            else if (root.more)
+                root.opened();
+        }
         pressAndHoldInterval: 600
         onPressAndHold: root.held()
     }

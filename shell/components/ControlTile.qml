@@ -315,7 +315,7 @@ Item {
                 : !Share.installed ? "Not installed"
                 : Jobs.list.some(j => j.kind === "send" || j.kind === "receive") ? "Sharing…"
                 : Share.receiving ? "Receiving on" : "Receiving off"
-            enabled: Share.adapter && Share.installed
+            enabled: !!Share.adapter && Share.installed
             more: true
             onClicked: Share.toggleReceive()
             onOpened: Share.openPage()

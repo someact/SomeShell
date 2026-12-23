@@ -155,8 +155,8 @@ Item {
                     topPadding: 4
                     Repeater {
                         model: root.music
-                            ? [{ icon: "skip_previous", run: () => Media.previous() }, { icon: Media.playing ? "pause" : "play_arrow", run: () => Media.toggle(), main: true }, { icon: "skip_next", run: () => Media.next() }]
-                            : [{ icon: "replay_10", run: () => Media.seek(Media.positionNow() - 10) }, { icon: Media.playing ? "pause" : "play_arrow", run: () => Media.toggle(), main: true }, { icon: "forward_10", run: () => Media.seek(Media.positionNow() + 10) }]
+                            ? [{ icon: "skip_previous", run: () => Media.previous() }, { icon: "", run: () => Media.toggle(), main: true }, { icon: "skip_next", run: () => Media.next() }]
+                            : [{ icon: "replay_10", run: () => Media.seek(Media.positionNow() - 10) }, { icon: "", run: () => Media.toggle(), main: true }, { icon: "forward_10", run: () => Media.seek(Media.positionNow() + 10) }]
                         Tap {
                             required property var modelData
                             width: modelData.main ? 56 : 40
@@ -167,7 +167,8 @@ Item {
                             onClicked: modelData.run()
                             Icon {
                                 anchors.centerIn: parent
-                                name: parent.parent.modelData.icon
+                                // (not in the model: that would make the buttons anew)
+                                name: parent.parent.modelData.icon || (Media.playing ? "pause" : "play_arrow")
                                 filled: true
                                 color: parent.fg
                             }

@@ -15,7 +15,7 @@ Item {
     implicitWidth: 46
     implicitHeight: 26
     opacity: enabled ? 1 : 0.4
-    activeFocusOnTab: true
+    activeFocusOnTab: root.enabled
     Keys.onSpacePressed: if (enabled) toggled(!checked)
     Keys.onReturnPressed: if (enabled) toggled(!checked)
 

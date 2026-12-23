@@ -89,7 +89,13 @@ Item {
             id: fuse
             property real left: 1
         }
+        // Another alert while this one shows: its time starts anew
+        Connections {
+            target: Ui
+            function onAlertChanged() { if (Ui.alert) burn.restart(); }
+        }
         NumberAnimation {
+            id: burn
             running: true
             target: fuse
             property: "left"

@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs.core
 import qs.components
 import qs.services
@@ -19,8 +20,9 @@ Item {
         return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + sec : m + ":" + sec;
     }
 
-    // The top row sets the width: clock, date and (with nothing live) the hint
-    implicitWidth: Math.max(col.implicitWidth + 44, 400,
+    // The top row sets the width: clock, date and (with nothing live) the hint.
+    // (never the column's own: its rows are as wide as this item)
+    implicitWidth: Math.max(400,
         clock.width + 14 + date.implicitWidth + (hint.visible ? 28 + hint.implicitWidth : 0) + 44)
     implicitHeight: col.implicitHeight + 30
 
@@ -103,7 +105,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
                 Repeater {
-                    model: [{ icon: "skip_previous", run: () => Media.previous() }, { icon: Media.playing ? "pause" : "play_arrow", run: () => Media.toggle(), main: true }, { icon: "skip_next", run: () => Media.next() }]
+                    model: [{ icon: "skip_previous", run: () => Media.previous() }, { icon: "", run: () => Media.toggle(), main: true }, { icon: "skip_next", run: () => Media.next() }]
                     Tap {
                         required property var modelData
                         width: 36
@@ -113,7 +115,8 @@ Item {
                         onClicked: modelData.run()
                         Icon {
                             anchors.centerIn: parent
-                            name: parent.parent.modelData.icon
+                            // (not in the model: that would make the buttons anew)
+                            name: parent.parent.modelData.icon || (Media.playing ? "pause" : "play_arrow")
                             filled: true
                             color: parent.fg
                         }
@@ -180,17 +183,23 @@ Item {
 
         // Downloads and transfers: ring, name, percent, Cancel
         Repeater {
-            model: Jobs.list
+            // By id: the list is a new one at every percent, and a row made
+            // anew loses a press on its Cancel
+            model: ScriptModel { values: Jobs.list.map(j => j.id) }
             Item {
                 id: jobRow
-                required property var modelData
+                required property int modelData
+                property var job: ({ icon: "", title: "", kind: "", progress: -1 })
+                readonly property var now: Jobs.list.find(j => j.id === modelData) ?? null
+                onNowChanged: if (now) job = now
+                Component.onCompleted: if (now) job = now
                 width: col.width
                 height: 40
                 ProgressRing {
                     id: jobRing
                     anchors.verticalCenter: parent.verticalCenter
-                    value: jobRow.modelData.progress
-                    icon: jobRow.modelData.icon
+                    value: jobRow.job.progress
+                    icon: jobRow.job.icon
                     size: 32
                 }
                 Column {
@@ -201,14 +210,14 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     Txt {
                         width: parent.width
-                        text: jobRow.modelData.title
+                        text: jobRow.job.title
                         face: Theme.font.medium
                     }
                     Txt {
                         width: parent.width
-                        text: ({ download: "Downloading", send: "Sending", receive: "Receiving" })[jobRow.modelData.kind]
-                            + (jobRow.modelData.progress >= 0 ? " · " + Math.floor(jobRow.modelData.progress * 100) + "%" : "")
-                            + (jobRow.modelData.peer ? " · " + jobRow.modelData.peer : "")
+                        text: ({ download: "Downloading", send: "Sending", receive: "Receiving" })[jobRow.job.kind]
+                            + (jobRow.job.progress >= 0 ? " · " + Math.floor(jobRow.job.progress * 100) + "%" : "")
+                            + (jobRow.job.peer ? " · " + jobRow.job.peer : "")
                         caps: true
                         color: Theme.ink.mute
                     }
@@ -221,7 +230,7 @@ Item {
                     height: 36
                     radius: 18
                     outlined: true
-                    onClicked: Jobs.cancel(jobRow.modelData.id)
+                    onClicked: Jobs.cancel(jobRow.modelData)
                     Icon {
                         anchors.centerIn: parent
                         name: "close"
