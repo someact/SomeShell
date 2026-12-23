@@ -90,3 +90,41 @@ function workspace_step(delta)
     local id = (ws and ws.id and ws.id >= 1 and ws.id <= 10) and ws.id or 1
     return (id - 1 + delta) % 10 + 1
 end
+
+-- Were the screens off just before this key? The key itself wakes them before
+-- its bind runs, so their state is no answer then: whoever turns them off (the
+-- power key, hypridle) calls screens_going_off(), and a look once a second,
+-- only while they are off, notices when the mouse or another key woke them.
+local screens_off = false
+local screens_watch = nil
+
+local function any_screen_off()
+    for _, m in ipairs(hl.get_monitors()) do
+        if not m.dpms_status then return true end
+    end
+    return false
+end
+
+function screens_going_off()
+    screens_off = true
+    if screens_watch then screens_watch:set_enabled(false) end
+    local seen, looks = false, 0
+    screens_watch = hl.timer(function()
+        looks = looks + 1
+        if any_screen_off() then
+            seen = true
+        elseif seen or looks > 5 then
+            -- On again, or they never went off
+            screens_off = false
+            screens_watch:set_enabled(false)
+        end
+    end, { timeout = 1000, type = "repeat" })
+end
+
+-- The answer, and forgets it (the caller turns them on)
+function screens_were_off()
+    local off = screens_off or any_screen_off()
+    screens_off = false
+    if screens_watch then screens_watch:set_enabled(false) end
+    return off
+end

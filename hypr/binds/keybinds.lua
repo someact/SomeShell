@@ -37,7 +37,6 @@ shell_bind("XF86AudioLowerVolume", "volumeDown", { locked = true, repeating = tr
 --   ask      the island's power page
 --   nothing
 POWER_KEY = setting("power.key", "lock")
-local screens_off_by_key = false
 hl.bind("XF86PowerOff", function()
     if POWER_KEY == "nothing" then return end
     if POWER_KEY == "sleep" then
@@ -48,16 +47,11 @@ hl.bind("XF86PowerOff", function()
         hl.dispatch(hl.dsp.exec_cmd("qs -c someshell ipc call island open power"))
         return
     end
-    local any_off = false
-    for _, m in ipairs(hl.get_monitors()) do
-        if not m.dpms_status then any_off = true end
-    end
-    if any_off or screens_off_by_key then
+    if screens_were_off() then
         hl.dispatch(hl.dsp.dpms({ action = "enable" }))
-        screens_off_by_key = false
         return
     end
-    screens_off_by_key = true
+    screens_going_off()
     hl.dispatch(hl.dsp.exec_cmd("loginctl lock-session; sleep 1; hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'"))
 end, { locked = true })
 

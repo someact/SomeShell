@@ -24,7 +24,7 @@ Singleton {
     function save() {
         const i = Config.idle;
         const on = "hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'";
-        const off = "hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'";
+        const off = "hyprctl eval 'screens_going_off()'; hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'";
         const text = "# Written by SomeShell's settings (Power & lock). Changes here are overwritten.\n"
             + "# Lock after " + (i.lock || "never") + ", screens off after " + (i.screenOff || "never")
             + ", sleep after " + (i.sleep || "never") + " (minutes).\n\n"
