@@ -28,18 +28,6 @@ Item {
 
     readonly property var ink: Theme.ink
 
-    // Keys that reach the tab from a focused control: Esc closes edit mode,
-    // Ctrl+Z undoes (the window's own key handler only has the focus before)
-    Keys.onPressed: event => {
-        if (event.key === Qt.Key_Escape)
-            Ui.endEdit();
-        else if (event.key === Qt.Key_Z && (event.modifiers & Qt.ControlModifier))
-            Editor.undo();
-        else
-            return;
-        event.accepted = true;
-    }
-
     // ── Monitors ────────────────────────────────────────────────────────
 
     // Left to right

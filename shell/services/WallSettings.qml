@@ -31,6 +31,10 @@ Singleton {
     function forPath(path) {
         return map[keyFor(path)] ?? {};
     }
+    // How its picture fills a screen (an Image's fillMode)
+    function fillFor(path) {
+        return ({ fit: Image.PreserveAspectFit, stretch: Image.Stretch, center: Image.Pad })[forPath(path).fit ?? ""] ?? Image.PreserveAspectCrop;
+    }
     // Every property's value now: the default, or the wallpaper's own
     function propValues(path) {
         const out = {};

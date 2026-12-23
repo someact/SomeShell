@@ -72,8 +72,8 @@ Singleton {
         property string dir: ""
         onExited: code => {
             if (code === 0) {
+                Editor.saved(saver.name);
                 Desktop.preset = saver.name;
-                Editor.matched();
                 root.saved(saver.name, saver.dir);
                 Ui.showAlert("Preset saved", saver.name, "Presets", "bookmark_added");
             } else {
@@ -113,6 +113,7 @@ Singleton {
         const p = find(nameOrSlug);
         if (!p || !name)
             return;
+        Editor.renamed(p.name, name);
         if (Desktop.preset === p.name)
             Desktop.preset = name;
         renamer.command = [script, "rename", dir, p.slug, name];
@@ -127,6 +128,7 @@ Singleton {
         const p = find(nameOrSlug);
         if (!p)
             return;
+        Editor.renamed(p.name, "");
         if (Desktop.preset === p.name)
             Desktop.preset = "";
         remover.command = [script, "remove", dir, p.slug];

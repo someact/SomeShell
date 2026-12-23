@@ -47,13 +47,6 @@ PanelWindow {
         function onEditClosingChanged() { if (Ui.editClosing) win.zoom = 0; }
     }
 
-    // Behind the card
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.ink.bg
-        opacity: win.zoom
-    }
-
     // Where the card ends up: centred at the top, as large as the panel allows.
     // The Wallpaper tab has the taller, wider panel (library and the chosen
     // wallpaper side by side): the card zooms out further while it shows.
@@ -65,90 +58,11 @@ PanelWindow {
         NumberAnimation { duration: Motion.slow; easing.type: Easing.InOutCubic }
     }
     readonly property real panelHeight: main ? 280 + 140 * wideness : 0
-    readonly property real panelWidth: target.width + Math.max(0, Math.min(sw - 160, 1440) - target.width) * wideness
+    // At least what the tabs need, also under a small card (the tablet)
+    readonly property real usualWidth: Math.max(target.width, Math.min(sw - 80, 1080))
+    readonly property real panelWidth: usualWidth + Math.max(0, Math.min(sw - 160, 1440) - usualWidth) * wideness
     readonly property real cardScale: Math.min(0.66, (sh - panelHeight - 140) / sh)
     readonly property rect target: Qt.rect((sw - sw * cardScale) / 2, 72, sw * cardScale, sh * cardScale)
-
-    DeskCard {
-        id: card
-        screen: win.modelData
-        interactive: win.main && win.zoom === 1
-        corners: win.zoom
-        x: win.target.x * win.zoom
-        y: win.target.y * win.zoom
-        width: win.sw + (win.target.width - win.sw) * win.zoom
-        height: win.sh + (win.target.height - win.sh) * win.zoom
-    }
-
-    // Top strip
-    Item {
-        visible: win.main
-        opacity: win.zoom
-        x: Math.min(card.x, panel.x)
-        width: Math.max(card.width, panel.width)
-        height: 72
-        Row {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 14
-            Txt {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Edit desktop"
-                caps: true
-                size: Theme.font.title
-                face: Theme.font.bold
-            }
-            Txt {
-                anchors.verticalCenter: parent.verticalCenter
-                text: (Desktop.preset || "No preset") + (Editor.edited ? "  ·  edited" : "")
-                caps: true
-                color: Theme.ink.mute
-            }
-        }
-        Row {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
-
-            StripButton {
-                icon: "undo"
-                label: "Undo"
-                enabled: Editor.canUndo
-                onClicked: Editor.undo()
-            }
-            StripButton {
-                icon: "save"
-                label: "Save"
-                visible: !saveAs.visible
-                onClicked: Desktop.preset ? win.save(Desktop.preset) : win.askName()
-            }
-            Field {
-                id: saveAs
-                visible: false
-                anchors.verticalCenter: parent.verticalCenter
-                width: 200
-                placeholder: "Preset name, Enter"
-                onAccepted: text => {
-                    if (text.trim())
-                        win.save(text.trim());
-                    visible = false;
-                }
-                Keys.onEscapePressed: visible = false
-            }
-            StripButton {
-                icon: "bookmark_add"
-                label: "Save as new"
-                visible: !saveAs.visible
-                onClicked: win.askName()
-            }
-            StripButton {
-                icon: "check"
-                label: "Done"
-                active: true
-                onClicked: win.done()
-            }
-        }
-    }
 
     function askName() {
         saveAs.text = "";
@@ -172,56 +86,168 @@ PanelWindow {
         }
     }
 
-    // (only here: a hidden panel on another monitor would load its tab too)
-    Loader {
-        id: panel
-        active: win.main
-        source: "EditPanel.qml"
-        opacity: win.zoom
-        x: (win.sw - width) / 2
-        y: win.target.y + win.target.height + 20
-        width: win.panelWidth
-        height: win.panelHeight
-    }
-
-    // A widget dragged from the drawer: its icon under the mouse (the card
-    // shows where it lands)
-    Rectangle {
-        visible: win.main && Ui.drawerDrag !== null
-        x: (Ui.drawerDrag?.x ?? 0) - width / 2
-        y: (Ui.drawerDrag?.y ?? 0) - height / 2
-        width: 52
-        height: 52
-        radius: 26
-        color: Theme.ink.accent
-        Icon {
-            anchors.centerIn: parent
-            name: Widgets.kind(Ui.drawerDrag?.kind ?? "")?.icon ?? "widgets"
-            filled: true
-            size: 26
-            color: Theme.ink.onAccent
-        }
-    }
-
-    // Keys: Esc closes (first lets go of a chosen widget), Ctrl+Z undoes,
-    // Delete removes the chosen widget
-    Item {
+    // Everything the window shows, in one focus scope: a key the focused
+    // control does not use comes up to here, so the keys below work wherever
+    // the focus is.
+    // Esc lets go of a field, then of a chosen widget, then closes; Ctrl+Z
+    // undoes (in a field: the typing); Delete removes the chosen widget
+    FocusScope {
+        id: keys
+        anchors.fill: parent
         focus: win.main
+
+        // Takes the keyboard back from a field or a control
+        function release() {
+            const it = Window.activeFocusItem;
+            if (!it || it === keys)
+                return;
+            // (cleared first: a scope hands the focus back to what had it)
+            it.focus = false;
+            keys.forceActiveFocus();
+        }
+        Connections {
+            target: Ui
+            enabled: win.main
+            function onEditWidgetChanged() { keys.release(); }
+            function onEditTabChanged() { keys.release(); }
+        }
         Keys.onPressed: event => {
-            if (event.key === Qt.Key_Escape && Ui.editWidget !== "")
+            const typing = Window.activeFocusItem?.cursorPosition !== undefined;
+            if (event.key === Qt.Key_Escape && typing)
+                release();
+            else if (event.key === Qt.Key_Escape && Ui.editWidget !== "")
                 Ui.editWidget = "";
             else if (event.key === Qt.Key_Escape)
                 win.done();
-            else if ((event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) && Ui.editTab === "widgets" && Ui.editWidget !== "") {
+            else if ((event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) && !typing && Ui.editTab === "widgets" && Ui.editWidget !== "") {
                 Editor.record();
                 Widgets.remove(Ui.editWidget);
                 Ui.editWidget = "";
             }
-            else if (event.key === Qt.Key_Z && (event.modifiers & Qt.ControlModifier))
+            else if (event.key === Qt.Key_Z && (event.modifiers & Qt.ControlModifier) && !typing)
                 Editor.undo();
             else
                 return;
             event.accepted = true;
+        }
+
+        // Behind the card
+        Rectangle {
+            anchors.fill: parent
+            color: Theme.ink.bg
+            opacity: win.zoom
+        }
+
+        DeskCard {
+            id: card
+            screen: win.modelData
+            interactive: win.main && win.zoom === 1
+            corners: win.zoom
+            x: win.target.x * win.zoom
+            y: win.target.y * win.zoom
+            width: win.sw + (win.target.width - win.sw) * win.zoom
+            height: win.sh + (win.target.height - win.sh) * win.zoom
+        }
+
+        // Top strip
+        Item {
+            visible: win.main
+            opacity: win.zoom
+            x: Math.min(card.x, panel.x)
+            width: Math.max(card.width, panel.width)
+            height: 72
+            Row {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 14
+                Txt {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Edit desktop"
+                    caps: true
+                    size: Theme.font.title
+                    face: Theme.font.bold
+                }
+                Txt {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: (Desktop.preset || "No preset") + (Editor.edited ? "  ·  edited" : "")
+                    caps: true
+                    color: Theme.ink.mute
+                }
+            }
+            Row {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+
+                StripButton {
+                    icon: "undo"
+                    label: "Undo"
+                    enabled: Editor.canUndo
+                    onClicked: Editor.undo()
+                }
+                StripButton {
+                    icon: "save"
+                    label: "Save"
+                    visible: !saveAs.visible
+                    onClicked: Desktop.preset ? win.save(Desktop.preset) : win.askName()
+                }
+                Field {
+                    id: saveAs
+                    visible: false
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 200
+                    placeholder: "Preset name, Enter"
+                    onAccepted: text => {
+                        if (text.trim())
+                            win.save(text.trim());
+                        visible = false;
+                    }
+                    Keys.onEscapePressed: visible = false
+                }
+                StripButton {
+                    icon: "bookmark_add"
+                    label: "Save as new"
+                    visible: !saveAs.visible
+                    onClicked: win.askName()
+                }
+                StripButton {
+                    icon: "check"
+                    label: "Done"
+                    active: true
+                    onClicked: win.done()
+                }
+            }
+        }
+
+        // (only here: a hidden panel on another monitor would load its tab too)
+        Loader {
+            id: panel
+            active: win.main
+            source: "EditPanel.qml"
+            opacity: win.zoom
+            x: (win.sw - width) / 2
+            y: win.target.y + win.target.height + 20
+            width: win.panelWidth
+            height: win.panelHeight
+        }
+
+        // A widget dragged from the drawer: its icon under the mouse (the card
+        // shows where it lands)
+        Rectangle {
+            visible: win.main && Ui.drawerDrag !== null
+            x: (Ui.drawerDrag?.x ?? 0) - width / 2
+            y: (Ui.drawerDrag?.y ?? 0) - height / 2
+            width: 52
+            height: 52
+            radius: 26
+            color: Theme.ink.accent
+            Icon {
+                anchors.centerIn: parent
+                name: Widgets.kind(Ui.drawerDrag?.kind ?? "")?.icon ?? "widgets"
+                filled: true
+                size: 26
+                color: Theme.ink.onAccent
+            }
         }
     }
 

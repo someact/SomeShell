@@ -11,7 +11,7 @@ Item {
     id: root
     property string tab
 
-    readonly property var scr: Widgets.screenNamed(Ui.monitor)
+    readonly property var scr: Widgets.screenNamed(Ui.editMonitor)
     readonly property var g: scr ? Widgets.grid(scr.width, scr.height) : Widgets.grid(1920, 1080)
     readonly property var entry: Widgets.find(Ui.editWidget)
     readonly property var kind: entry ? Widgets.kind(entry.kind) : null

@@ -11,9 +11,10 @@ Singleton {
     property var history: []
     property bool edited: false
     readonly property bool canUndo: history.length > 0
+    signal undone
 
     function look() {
-        return { desktop: Desktop.snapshot(), wallpaper: Wallpaper.snapshot(), wallSettings: WallSettings.snapshot(), mode: Config.theme.mode, scheme: Config.theme.scheme };
+        return { preset: Desktop.preset, edited: edited, desktop: Desktop.snapshot(), wallpaper: Wallpaper.snapshot(), wallSettings: WallSettings.snapshot(), mode: Config.theme.mode, scheme: Config.theme.scheme };
     }
 
     // Call before changing anything
@@ -27,18 +28,34 @@ Singleton {
             return;
         const l = history[history.length - 1];
         history = history.slice(0, -1);
-        Desktop.load(l.desktop, Desktop.preset);
+        Desktop.load(l.desktop, l.preset);
         // matugen only when the colors change
         if (!WallSettings.sameAs(l.wallSettings))
             WallSettings.load(l.wallSettings);
         if (!Wallpaper.sameAs(l.wallpaper) || l.mode !== Config.theme.mode || l.scheme !== Config.theme.scheme)
             Wallpaper.applyLook(l.wallpaper, l.mode, l.scheme);
-        if (!history.length)
-            edited = false;
+        edited = l.edited;
+        undone();
     }
 
-    // A fresh start each time edit mode opens; applying or saving a preset
-    // makes the look match it again
+    // The look was saved as `name`. The steps since the last preset was applied
+    // belong to that name now, and every step under it differs from what is
+    // saved. Call before Desktop.preset changes.
+    function saved(name) {
+        let since = true;
+        history = history.slice().reverse().map(l => {
+            since = since && l.preset === Desktop.preset;
+            return since || l.preset === name ? Object.assign({}, l, { preset: name, edited: true }) : l;
+        }).reverse();
+        edited = false;
+    }
+    // A preset got a new name, or was deleted ("")
+    function renamed(old, name) {
+        history = history.map(l => l.preset === old ? Object.assign({}, l, { preset: name }) : l);
+    }
+
+    // A fresh start each time edit mode opens; applying a preset makes the
+    // look match it again
     function start() {
         history = [];
         edited = false;

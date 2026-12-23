@@ -40,8 +40,7 @@ PanelWindow {
     property bool showA: true
     readonly property string still: Wallpaper.stillFor(modelData.name)
     // The picture's fit (its own setting)
-    readonly property int fill: ({ fit: Image.PreserveAspectFit, stretch: Image.Stretch, center: Image.Pad })[
-        WallSettings.forPath(Wallpaper.pathFor(modelData.name)).fit ?? ""] ?? Image.PreserveAspectCrop
+    readonly property int fill: WallSettings.fillFor(Wallpaper.pathFor(modelData.name))
     readonly property string source: still ? "file://" + still : ""
     onSourceChanged: {
         const hidden = showA ? b : a;

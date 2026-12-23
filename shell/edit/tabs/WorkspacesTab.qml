@@ -31,6 +31,10 @@ Item {
         Spaces.editSlot = Spaces.slot > 0 ? Spaces.slot : 1;
         nameField.text = Spaces.design(Spaces.editSlot)?.name ?? "";
     }
+    Connections {
+        target: Editor
+        function onUndone() { root.recordedFor = 0; }
+    }
     // Undo or a preset changes the list under the field
     Connections {
         target: Desktop
@@ -52,7 +56,7 @@ Item {
                 required property int index
                 readonly property int slot: index + 1
                 readonly property var design: Spaces.design(slot)
-                width: 96
+                width: Math.min(96, (root.width - 9 * numbers.spacing) / 10)
                 height: 56
                 radius: 14
                 outlined: true
@@ -112,12 +116,11 @@ Item {
                 width: 220
                 placeholder: "Workspace " + root.n
                 onEdited: text => {
-                    if (text.length > 12) {
-                        nameField.text = text.slice(0, 12);
-                        return;
-                    }
+                    const name = text.slice(0, 12);
+                    if (name !== text)
+                        nameField.text = name;
                     root.record();
-                    Spaces.set(root.n, text, root.d?.rest ?? "clock");
+                    Spaces.set(root.n, name, root.d?.rest ?? "clock");
                 }
                 onAccepted: Spaces.previewFlash(root.n)
             }
@@ -224,7 +227,7 @@ Item {
         }
 
         Txt {
-            width: 360
+            width: Math.max(120, Math.min(360, root.width - x))
             text: "A switch to a named workspace shows its name on the island for a moment. Media large shows the playing track instead of the clock (the clock when nothing plays). Each number is the same on every monitor."
             size: Theme.font.small
             color: Theme.ink.mute

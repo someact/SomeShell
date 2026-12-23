@@ -304,7 +304,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 
 4. Smaller fixes
 - [ ] Small loads left from the review (R): hidden wallpaper pictures kept decoded after a change or behind a live wallpaper, `Desktop.load()` writes the file many times, clipboard thumbnails decoded again on every open, Quick Share's helper started with receiving off, `magick` at each login for the widgets' text color, the login screen's greeting made again every second
-- [ ] Edit mode: Esc, Ctrl+Z and Delete after a field had the keyboard; tabs too wide for the tablet; Undo keeps the wrong preset name; the panel jumps to the other monitor; the card ignores the wallpaper's fit (R)
+- [x] Edit mode: Esc, Ctrl+Z and Delete after a field had the keyboard; tabs too wide for the tablet; Undo keeps the wrong preset name; the panel jumps to the other monitor; the card ignores the wallpaper's fit (R). Done 2026-12-23: tested with keys on a copy of the shell with its own settings, before (1 of 6) and after (6 of 6); staying on one monitor is for the desktop to look at
 - [ ] Peek does not shrink back (T), a disabled tile's arrow opens its page (T), right click on a tile without a page acts as a click (T), the alert's line does not start again (R)
 - [ ] Displays: 10-bit does not go back to 8-bit; the mirror row hides (R)
 - [ ] Quick Share: a stopped receive leaves its cut-off file in Downloads, and a file whose name exists is saved as `1_name` while the alert opens the old one (T): `rqs_lib` reports only the plain name, so never delete by it

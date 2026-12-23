@@ -52,17 +52,6 @@ Item {
         color: "black"
         clip: true
 
-        Image {
-            anchors.fill: parent
-            readonly property string still: Wallpaper.stillFor(root.screen.name)
-            source: still ? "file://" + still : ""
-            // Decoded once at the screen's size: a size that follows the
-            // card would decode again on every frame of the zoom
-            sourceSize: Qt.size(root.sw, root.sh)
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-        }
-
         // The screen at full size, scaled down
         Item {
             id: desk
@@ -70,6 +59,17 @@ Item {
             height: root.sh
             scale: root.s
             transformOrigin: Item.TopLeft
+
+            Image {
+                anchors.fill: parent
+                readonly property string still: Wallpaper.stillFor(root.screen.name)
+                source: still ? "file://" + still : ""
+                // Decoded once at the screen's size: a size that follows the
+                // card would decode again on every frame of the zoom
+                sourceSize: Qt.size(root.sw, root.sh)
+                fillMode: WallSettings.fillFor(Wallpaper.pathFor(root.screen.name))
+                asynchronous: true
+            }
 
             // The grid (Widgets tab): a dot at every cell corner
             Item {

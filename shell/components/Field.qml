@@ -15,6 +15,8 @@ Rectangle {
     signal edited(string text)
 
     function focusField() { input.forceActiveFocus(); }
+    // A hidden field would keep the keyboard
+    onVisibleChanged: if (!visible) input.focus = false
 
     // Keyboard (Open.qml): Enter on the marked field starts typing in it
     readonly property bool kbNav: enabled

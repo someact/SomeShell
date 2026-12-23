@@ -102,6 +102,7 @@ Item {
                 width: parent.width - 20
                 text: card.modelData.name
                 onVisibleChanged: if (visible) focusField()
+                Keys.onEscapePressed: root.renaming = ""
                 onAccepted: t => {
                     if (t.trim() && t.trim() !== card.modelData.name)
                         Presets.rename(card.modelData.slug, t.trim());

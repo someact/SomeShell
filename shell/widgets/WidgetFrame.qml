@@ -42,7 +42,8 @@ Item {
         Component.onCompleted: {
             const f = frame.files[frame.widget?.kind ?? ""];
             if (f)
-                setSource(f);
+                // Not live from the start: a copy in edit mode reads nothing
+                setSource(f, { widget: frame.widget, live: frame.live, cell: frame.cell, card: frame.card });
         }
     }
     Binding { target: loader.item; property: "widget"; value: frame.widget; when: loader.item !== null }

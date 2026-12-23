@@ -77,7 +77,7 @@ Row {
                         enabled: seg.usable
                         cursorShape: Qt.PointingHandCursor
                         onContainsMouseChanged: root.hovered = containsMouse ? seg.index : (root.hovered === seg.index ? -1 : root.hovered)
-                        onClicked: root.picked(seg.modelData.value)
+                        onClicked: if (!seg.chosen) root.picked(seg.modelData.value)
                     }
                 }
             }
