@@ -51,7 +51,7 @@ Singleton {
         }
         // Shown at once; the stream confirms
         status = v ? "Connecting" : "Disconnecting";
-        switcher.command = ["warp-cli", v ? "connect" : "disconnect"];
+        switcher.command = ["sh", "-c", 'out=$(warp-cli "$1" 2>&1) || printf "%s\\n" "failed: $out"', "sh", v ? "connect" : "disconnect"];
         switcher.running = true;
     }
     function toggle() { setOn(!on); }
@@ -111,12 +111,13 @@ Singleton {
     // stays silent: ask for the status then
     Process {
         id: switcher
-        stderr: StdioCollector { id: switchError }
-        onExited: code => {
-            if (code === 0)
-                return;
-            asker.running = true;
-            Ui.showAlert("WARP did not switch", switchError.text.trim().split("\n").pop(), "WARP", "error", { wide: true });
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!text.startsWith("failed: "))
+                    return;
+                asker.running = true;
+                Ui.showAlert("WARP did not switch", text.slice(8).trim().split("\n").pop(), "WARP", "error", { wide: true });
+            }
         }
     }
     Process {

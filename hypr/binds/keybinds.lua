@@ -51,8 +51,8 @@ hl.bind("XF86PowerOff", function()
         hl.dispatch(hl.dsp.dpms({ action = "enable" }))
         return
     end
-    screens_going_off()
-    hl.dispatch(hl.dsp.exec_cmd("loginctl lock-session; sleep 1; hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'"))
+    hl.dispatch(hl.dsp.exec_cmd("loginctl lock-session"))
+    screens_off_soon()
 end, { locked = true })
 
 --##! Utilities

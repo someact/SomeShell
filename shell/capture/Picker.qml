@@ -233,6 +233,9 @@ PanelWindow {
         height: modeRow.implicitHeight + 16
         radius: height / 2
         color: Theme.ink.bg
+        // A press between the buttons, or on one that is off, is not a press
+        // on the picture behind
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton }
         Row {
             id: modeRow
             anchors.centerIn: parent

@@ -203,6 +203,10 @@ impl Quick {
     /// Answers an offer; false when the number is not one of ours
     pub async fn answer(&self, id: u32, yes: bool) -> bool {
         let Some(rid) = self.ids.lock().await.remove(&id) else { return false };
+        if yes {
+            // Running from here on: it can be cancelled, and a lost connection is told
+            self.current.lock().await.insert("receive", rid.clone());
+        }
         let _ = self.messages.send(ChannelMessage {
             id: rid,
             direction: ChannelDirection::FrontToLib,
@@ -248,6 +252,7 @@ impl Quick {
         let count = files.len();
         emit(json!({"ev": "progress", "via": "quick", "dir": "send", "name": files.first().and_then(|f| f.rsplit('/').next()).unwrap_or(""), "size": 0, "done": 0, "index": 0, "count": count, "peer": name}));
         if let Err(e) = self.send.send(SendInfo { id, name: name.clone(), addr, ob: OutboundPayload::Files(files) }).await {
+            self.current.lock().await.remove("send");
             emit(json!({"ev": "error", "via": "quick", "dir": "send", "message": e.to_string(), "peer": name}));
         }
     }

@@ -214,7 +214,21 @@ pub(crate) struct Shared {
     // The transfers running now by direction (to cancel one), and whether a
     // send was stopped
     current: Mutex<HashMap<&'static str, String>>,
+    // Transfers cancelled here that have not ended yet
+    cancelled: Mutex<std::collections::HashSet<String>>,
     stop: std::sync::atomic::AtomicBool,
+}
+
+impl Shared {
+    /// A transfer ended: forgets it (a newer one in the same direction stays).
+    /// True when it was cancelled here
+    async fn over(&self, dir: &str, transfer: &str) -> bool {
+        let mut current = self.current.lock().await;
+        if current.get(dir).is_some_and(|t| t == transfer) {
+            current.remove(dir);
+        }
+        self.cancelled.lock().await.remove(transfer)
+    }
 }
 
 struct Agent {
@@ -261,8 +275,7 @@ impl Agent {
                 emit(json!({"ev": "progress", "dir": "receive", "name": n, "size": size, "done": done, "index": 0, "count": 1, "peer": p}));
             })
             .await;
-            // (gone already when it was cancelled here)
-            let stopped = shared.current.lock().await.remove("receive").is_none();
+            let stopped = shared.over("receive", &tpath).await;
             match result {
                 Ok(()) => emit(json!({"ev": "done", "dir": "receive", "name": shown, "path": file, "peer": peer})),
                 Err(_) if stopped => {
@@ -467,7 +480,7 @@ async fn send(sh: Arc<Shared>, device: String, files: Vec<String>) {
             emit(json!({"ev": "progress", "dir": "send", "name": n, "size": size, "done": done, "index": index, "count": count, "peer": p}));
         })
         .await;
-        sh.current.lock().await.remove("send");
+        sh.over("send", &transfer).await;
         match result {
             Ok(()) => {
                 sent += 1;
@@ -503,6 +516,7 @@ async fn cancel(sh: &Shared, dir: &str) {
     }
     let current = sh.current.lock().await.remove(dir);
     if let Some(t) = current {
+        sh.cancelled.lock().await.insert(t.clone());
         if let Ok(p) = Proxy::new(&sh.session, OBEX, t, TRANSFER).await {
             let _: zbus::Result<()> = p.call("Cancel", &()).await;
         }
@@ -529,6 +543,7 @@ async fn main() {
         offers: Mutex::new(HashMap::new()),
         next: AtomicU32::new(1),
         current: Mutex::new(HashMap::new()),
+        cancelled: Mutex::new(Default::default()),
         stop: std::sync::atomic::AtomicBool::new(false),
     });
 

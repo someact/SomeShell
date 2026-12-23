@@ -97,6 +97,7 @@ end
 -- only while they are off, notices when the mouse or another key woke them.
 local screens_off = false
 local screens_watch = nil
+local screens_timer = nil
 
 local function any_screen_off()
     for _, m in ipairs(hl.get_monitors()) do
@@ -121,8 +122,21 @@ function screens_going_off()
     end, { timeout = 1000, type = "repeat" })
 end
 
+-- Off in a second (the lock page shows first); another press calls it off
+function screens_off_soon()
+    screens_going_off()
+    screens_timer = hl.timer(function()
+        screens_timer = nil
+        hl.dispatch(hl.dsp.dpms({ action = "disable" }))
+    end, { timeout = 1000, type = "oneshot" })
+end
+
 -- The answer, and forgets it (the caller turns them on)
 function screens_were_off()
+    if screens_timer then
+        screens_timer:set_enabled(false)
+        screens_timer = nil
+    end
     local off = screens_off or any_screen_off()
     screens_off = false
     if screens_watch then screens_watch:set_enabled(false) end
