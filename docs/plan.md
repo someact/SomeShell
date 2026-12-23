@@ -284,7 +284,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 - [x] Super+K and the screen recording keys still say "Comes in step 8"; record a region: "not available yet" (R). Done 2026-12-23
 - [ ] The Wi-Fi password field is emptied when a network's signal changes (T)
 - [ ] Rename and delete on a preset card cannot be clicked (T)
-- [ ] Capture picker: shows an old picture (T); a tapped window is not taken, no cancel or whole-screen button for a finger (R)
+- [x] Capture picker: shows an old picture (T); a tapped window is not taken, no cancel or whole-screen button for a finger (R). Done 2026-12-23: a tapped window is taken, Whole screen and Cancel buttons with a touch screen, the magnifier above the finger
 - [x] Calendar: an alarm's text and length replace the event's; a cancelled repeat still shows (T). Done 2026-12-23
 - [x] Search math: `floor(1.9)^2`, big and tiny results, copying a negative result (T). Done 2026-12-23
 - [ ] Quick Share: the helper stays off after a crash, cancelling a receive does nothing, a withdrawn offer stays (R)

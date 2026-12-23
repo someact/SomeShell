@@ -7,8 +7,9 @@ import qs.components
 import qs.services
 
 // The capture picker on one monitor: the frozen picture, dimmed except the
-// chosen box. Hover lights a window, a click takes it, a drag draws a box,
-// Enter takes the whole monitor, Esc or a right click cancels. The bar at the
+// chosen box. Hover (or a finger) lights a window, a click takes it, a drag
+// draws a box, Enter takes the whole monitor, Esc or a right click cancels;
+// with a touch screen the bar has buttons for both. The bar at the
 // bottom switches the mode (Screenshot, Text, Lens, Translate, Color; also
 // Tab, Shift+Tab, 1-5) and the Cursor switch (C). Color: a magnifier follows the pointer, a click takes
 // the pixel.
@@ -68,6 +69,8 @@ PanelWindow {
         // Screenshot with the Cursor switch on: the picture with the cursor
         source: !win.mon ? "" : "file://" + (win.withCursor && win.mon.cursorFile ? win.mon.cursorFile : win.mon.file)
         fillMode: Image.Stretch
+        // Every freeze writes the same file names: never the last one's picture
+        cache: false
         smooth: true
         mipmap: true
     }
@@ -141,10 +144,13 @@ PanelWindow {
                 Capture.cancel();
                 return;
             }
+            // A finger comes without a hover first
+            win.pointer = Qt.point(event.x, event.y);
             if (win.colorMode)
                 return;
             win.from = Qt.point(event.x, event.y);
             win.to = win.from;
+            win.hovered = win.windowAt(event.x, event.y);
         }
         onPositionChanged: event => {
             win.pointer = Qt.point(event.x, event.y);
@@ -157,6 +163,7 @@ PanelWindow {
             else
                 win.hovered = win.windowAt(event.x, event.y);
         }
+        onCanceled: win.dragging = false
         onReleased: event => {
             if (event.button !== Qt.LeftButton)
                 return;
@@ -179,8 +186,12 @@ PanelWindow {
         visible: win.colorMode && win.pointer.x >= 0
         readonly property int zoom: 8
         readonly property real side: 136
-        x: Math.min(win.pointer.x + 24, win.width - side - 8)
-        y: Math.min(win.pointer.y + 24, win.height - side - 8)
+        // Beside the pointer; above a finger, which would cover it
+        readonly property real over: win.pointer.y - side - 56
+        x: Touch.touchMode ? Math.max(8, Math.min(win.pointer.x - side / 2, win.width - side - 8))
+            : Math.min(win.pointer.x + 24, win.width - side - 8)
+        y: !Touch.touchMode ? Math.min(win.pointer.y + 24, win.height - side - 8)
+            : over >= 8 ? over : win.pointer.y + 56
         width: side
         height: side
         radius: 14
@@ -190,7 +201,8 @@ PanelWindow {
             y: -win.pointer.y * loupe.zoom + loupe.side / 2 - loupe.zoom / 2
             width: win.width * loupe.zoom
             height: win.height * loupe.zoom
-            source: win.mon ? "file://" + win.mon.file : ""
+            source: win.mon && win.colorMode ? "file://" + win.mon.file : ""
+            cache: false
             fillMode: Image.Stretch
             smooth: false
         }
@@ -250,6 +262,28 @@ PanelWindow {
                 active: Config.capture.cursor
                 opacity: win.mode === "shot" ? 1 : 0.4
                 onClicked: Capture.toggleCursor()
+            }
+            // Enter and Esc for a finger
+            Rectangle {
+                visible: Touch.hasTouch
+                width: 1
+                height: 22
+                anchors.verticalCenter: parent.verticalCenter
+                color: Theme.ink.fg
+                opacity: 0.25
+            }
+            Chip {
+                visible: Touch.hasTouch
+                enabled: !win.colorMode
+                icon: "fullscreen"
+                label: "Whole screen"
+                onClicked: win.take({ x: 0, y: 0, w: win.width, h: win.height })
+            }
+            Chip {
+                visible: Touch.hasTouch
+                icon: "close"
+                label: "Cancel"
+                onClicked: Capture.cancel()
             }
         }
     }
