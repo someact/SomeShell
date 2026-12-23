@@ -242,6 +242,14 @@ Flickable {
                 }
             }
             SetRow {
+                label: "Handle on floating windows"
+                hint: "A bar to drag the window with one finger. Push it into a side for half the screen, into the top to maximize."
+                Switch {
+                    checked: Config.touch.handle
+                    onToggled: on => Config.touch.handle = on
+                }
+            }
+            SetRow {
                 label: "Keyboard button in the tray"
                 hint: "Shows or hides the on-screen keys. The Control tile works either way."
                 Switch {

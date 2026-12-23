@@ -130,9 +130,6 @@ Singleton {
     }
 
     function hold(what, x, y) {
-        WindowGrab.mon = mon;
-        WindowGrab.sw = screen.width;
-        WindowGrab.sh = screen.height;
         WindowGrab.start(what, x, y);
     }
 

@@ -434,7 +434,7 @@ Scope {
         // gesture without fingers (act 3 down)
         function state(): string {
             return JSON.stringify({ installed: Gestures.installed, wanted: Gestures.wanted, follows: Gestures.follows, active: Gestures.active,
-                last: Gestures.last, grab: WindowGrab.mode, setup: Gestures.setup, avoid: Gestures.avoid });
+                last: Gestures.last, grab: WindowGrab.mode, snap: WindowGrab.snap, held: WindowGrab.held, setup: Gestures.setup, avoid: Gestures.avoid });
         }
         function act(fingers: string, way: string): void { Gestures.act(fingers, way); }
     }

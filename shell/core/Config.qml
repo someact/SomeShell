@@ -57,6 +57,9 @@ Singleton {
             // Touch screens: three- and four-finger gestures (services/Gestures.qml)
             property JsonObject touch: JsonObject {
                 property bool gestures: true
+                // A bar over the focused floating window to drag it with one
+                // finger (top/WindowHandle.qml)
+                property bool handle: true
             }
 
             // The on-screen keys (osk/OskWindow.qml): docked along the bottom,

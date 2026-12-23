@@ -63,6 +63,16 @@ ShellRoot {
         }
     }
 
+    // Windows by finger: the bar over a floating one, and where it would snap
+    LazyLoader {
+        active: WindowGrab.held !== null
+        WindowHandle {}
+    }
+    LazyLoader {
+        active: WindowGrab.snap !== ""
+        SnapPreview {}
+    }
+
     // Edit mode, only while editing
     LazyLoader {
         active: Ui.editing
