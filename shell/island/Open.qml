@@ -211,9 +211,16 @@ FocusScope {
         }
         if (!best)
             return false;
-        // Leaving a text field: the keys come back here
-        if (cur && cur.kbField === true)
-            root.forceActiveFocus();
+        // Leaving a text field, marked or not (a button may have opened it):
+        // the keys come back here. The field gives them up itself: this is a
+        // focus scope, and asking for the focus here hands it back to the field
+        const input = root.Window.activeFocusItem;
+        for (let f = input; f && f !== root; f = f.parent)
+            if (f.kbField === true && f !== best) {
+                input.focus = false;
+                root.forceActiveFocus();
+                break;
+            }
         Ui.kbItem = best;
         reveal(best);
         const r = best.mapToItem(root, 0, 0, best.width, best.height);

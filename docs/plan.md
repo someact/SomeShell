@@ -292,7 +292,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 - [x] The separate dock hides while a window is maximized (R). Done 2026-12-23
 - [x] The power key does not lock on the press after a wake by mouse or key (R). Done 2026-12-23, and the other way round: after the idle timer turned the screens off, the key only wakes them (`screens_going_off()` in `hypr/lib/util.lua`; a running hypridle has it from the next login)
 - [x] The bottom touch strip takes mouse clicks on the lowest 20 px: only in touch mode (R). Done 2026-12-23: off once a mouse has moved, back with the next finger; tested with a virtual mouse and `vtouch.py`
-- [ ] WARP tile stuck on "Connecting", keyboard mark: a text field keeps the keyboard after the mark leaves it (T), a 0 % monitor reads as 50 % (R)
+- [x] WARP tile stuck on "Connecting", keyboard mark: a text field keeps the keyboard after the mark leaves it (T), a 0 % monitor reads as 50 % (R). Done 2026-12-23: WARP with a stand-in `warp-cli`; not seen on a real refusal
 
 3. Speed, battery, memory (tablet numbers)
 - [x] Music meter at 15 fps (T: shell 34 % and Hyprland 23 % of a core while music plays; a test copy at 15 fps: 16 to 3 % and 23 to 6 %). Done 2026-12-23: `components/Beat.qml`, also for the recording dot; while music plays the shell uses 6.6 % and Hyprland 6.8 %

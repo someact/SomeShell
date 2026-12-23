@@ -144,7 +144,9 @@ Singleton {
             onStreamFinished: {
                 root.screens = text.split("\n").filter(Boolean).map(l => {
                     const f = l.split("|");
-                    return { kind: f[0], name: f[1], value: parseInt(f[2]) || 50, bus: f[3] ?? "" };
+                    const v = parseInt(f[2]);
+                    // (0 is a real answer: a panel turned all the way down)
+                    return { kind: f[0], name: f[1], value: isNaN(v) ? 50 : v, bus: f[3] ?? "" };
                 });
                 if (root.screens.length)
                     known.setText(JSON.stringify(root.screens) + "\n");

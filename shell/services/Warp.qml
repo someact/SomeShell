@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.core
 
 // Cloudflare WARP through warp-cli: connected or not, and the mode. Only
 // when warp-cli is installed (and its service runs). The status follows
@@ -42,11 +43,16 @@ Singleton {
         : "Off"
 
     function setOn(v) {
-        if (!installed)
+        if (!installed || switcher.running)
             return;
+        if (status === "") {
+            Ui.showAlert("WARP is not running", "systemctl enable --now warp-svc", "WARP", "vpn_key_off");
+            return;
+        }
         // Shown at once; the stream confirms
         status = v ? "Connecting" : "Disconnecting";
-        Quickshell.execDetached(["warp-cli", v ? "connect" : "disconnect"]);
+        switcher.command = ["warp-cli", v ? "connect" : "disconnect"];
+        switcher.running = true;
     }
     function toggle() { setOn(!on); }
     function setMode(id) {
@@ -99,6 +105,26 @@ Singleton {
         id: retry
         interval: 10000
         onTriggered: stream.running = root.installed
+    }
+
+    // Connect or disconnect. A refused one changes nothing, so the stream
+    // stays silent: ask for the status then
+    Process {
+        id: switcher
+        stderr: StdioCollector { id: switchError }
+        onExited: code => {
+            if (code === 0)
+                return;
+            asker.running = true;
+            Ui.showAlert("WARP did not switch", switchError.text.trim().split("\n").pop(), "WARP", "error", { wide: true });
+        }
+    }
+    Process {
+        id: asker
+        command: ["warp-cli", "--no-paginate", "status"]
+        stdout: StdioCollector {
+            onStreamFinished: root.status = text.match(/^Status update:\s*(.+)$/m)?.[1].trim() ?? ""
+        }
     }
 
     Process {
