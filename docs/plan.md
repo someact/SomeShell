@@ -280,7 +280,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 - [ ] A preview unlocked just before a real lock opened the lock (T)
 
 2. Everyday bugs
-- [ ] Night light stays on when turned off during its schedule (T)
+- [x] Night light stays on when turned off during its schedule (T). Done 2026-12-23
 - [x] Super+K and the screen recording keys still say "Comes in step 8"; record a region: "not available yet" (R). Done 2026-12-23
 - [ ] The Wi-Fi password field is emptied when a network's signal changes (T)
 - [ ] Rename and delete on a preset card cannot be clicked (T)

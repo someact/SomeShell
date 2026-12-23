@@ -22,9 +22,11 @@ Singleton {
 
     function toggle() {
         // Turning it off during the scheduled window turns the schedule off too
-        if (on && scheduled)
+        // (`on` changes with it: remember how it was)
+        const was = on;
+        if (scheduled)
             Config.nightLight.auto = false;
-        manual = !on;
+        manual = !was;
     }
 
     // hyprsunset runs only while the night light is on
