@@ -118,8 +118,12 @@ Singleton {
     function set(desc, key, value) {
         if (waiting)
             return;
+        const off = key === "on" && !value ? draft.find(m => m.desc === desc)?.name : "";
         draft = draft.map(m => {
             if (m.desc !== desc) {
+                // Mirrors of a monitor that goes off show their own picture
+                if (off && m.mirror === off)
+                    return Object.assign({}, m, { mirror: "" });
                 // Only one main monitor
                 return key === "main" && value ? Object.assign({}, m, { main: false }) : m;
             }
@@ -172,7 +176,11 @@ Singleton {
                 [x, y] = best;
         }
         let list = draft.map(m => m.desc === desc ? Object.assign({}, m, { x: x, y: y }) : m);
-        const minX = Math.min(...list.map(m => m.x)), minY = Math.min(...list.map(m => m.y));
+        // (one that is off or a mirror takes no place)
+        const shown = list.filter(m => m.on && !m.mirror);
+        const minX = Math.min(...shown.map(m => m.x)), minY = Math.min(...shown.map(m => m.y));
+        if (!isFinite(minX))
+            return;
         draft = list.map(m => Object.assign({}, m, { x: m.x - minX, y: m.y - minY }));
     }
     function undo() {
@@ -253,12 +261,11 @@ Singleton {
             "position = " + JSON.stringify(m.x + "x" + m.y),
             "scale = " + m.scale,
             "transform = " + m.transform,
-            "vrr = " + m.vrr
+            "vrr = " + m.vrr,
+            // Always said, both: a rule without them keeps what was
+            "bitdepth = " + (m.bits === 10 ? 10 : 8),
+            "mirror = " + JSON.stringify(m.mirror || "")
         ];
-        if (m.bits === 10)
-            parts.push("bitdepth = 10");
-        // Always said: a rule without it keeps an old mirror
-        parts.push("mirror = " + JSON.stringify(m.mirror || ""));
         return "hl.monitor({ " + parts.join(", ") + " })";
     }
     function lua(list) {

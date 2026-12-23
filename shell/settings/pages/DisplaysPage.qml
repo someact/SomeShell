@@ -346,7 +346,7 @@ Item {
                     }
                 }
                 SetRow {
-                    visible: root.onCount > 1
+                    visible: root.onCount > 1 || !!root.mon?.mirror
                     label: "Mirror"
                     Select {
                         width: 260
