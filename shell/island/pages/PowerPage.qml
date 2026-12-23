@@ -212,6 +212,9 @@ Item {
                         cursorShape: Qt.PointingHandCursor
                         onPressed: button.holdStart()
                         onReleased: button.holdEnd()
+                        // Taken away (a swipe on the island, the island
+                        // closing): not a confirmed hold
+                        onCanceled: button.holdEnd()
                     }
                 }
             }

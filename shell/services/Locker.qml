@@ -61,6 +61,11 @@ Singleton {
         fails = 0;
         checking = false;
         opening = false;
+        // An unlock still playing its wipe (a preview's) must not open what
+        // is locked now
+        openTimer.stop();
+        leaveTimer.stop();
+        leaving = false;
         if (pam.active)
             pam.abort();
     }

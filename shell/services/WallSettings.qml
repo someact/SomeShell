@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.core
+import "../lib/condition.js" as Condition
 
 // Each wallpaper's own settings (~/.config/someshell/wallpapers.json), only
 // what differs from the defaults: the Wallpaper Engine properties (`props`),
@@ -62,17 +63,7 @@ Singleton {
     // A property's condition ("clock.value == true") with the values now;
     // one that cannot be read counts as met
     function conditionMet(path, cond) {
-        if (!cond)
-            return true;
-        const vals = propValues(path);
-        const expr = String(cond).replace(/\b([A-Za-z_]\w*)\.value\b/g, (m, k) => JSON.stringify(vals[k] ?? null));
-        if (/[A-Za-z_$][\w$]*\s*\(|=>|\bnew\b|[;{}`]/.test(expr))
-            return true;
-        try {
-            return !!(new Function("return (" + expr + ");"))();
-        } catch (e) {
-            return true;
-        }
+        return !cond || (Condition.met(cond, propValues(path)) ?? true);
     }
 
     // A label for a property: Wallpaper Engine's own keys ("ui_browse_properties_scheme_color") in words

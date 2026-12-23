@@ -56,6 +56,7 @@ FocusScope {
             if (event.isAutoRepeat) {
                 // held: nothing more
             } else if (typeof kb.kbHold === "function") {
+                root.held = kb;
                 kb.kbHold(true);
             } else if (typeof kb.kbClick === "function") {
                 kb.kbClick();
@@ -85,10 +86,26 @@ FocusScope {
     }
     Keys.onReleased: event => {
         const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter;
-        if (enter && !event.isAutoRepeat && Ui.kbItem && typeof Ui.kbItem.kbHold === "function") {
-            Ui.kbItem.kbHold(false);
+        if (enter && !event.isAutoRepeat && root.held) {
+            root.letGo();
             event.accepted = true;
         }
+    }
+    // The thing Enter is held on. It is let go as well when the mark moves
+    // away, the keyboard goes elsewhere (the release never comes then) or the
+    // island closes: a power button must not run by itself
+    property Item held: null
+    function letGo() {
+        const it = held;
+        held = null;
+        if (it)
+            it.kbHold(false);
+    }
+    onActiveFocusChanged: if (!activeFocus) letGo()
+    Connections {
+        target: Ui
+        function onKbItemChanged() { if (Ui.kbItem !== root.held) root.letGo(); }
+        function onOpenChanged() { root.letGo(); }
     }
 
     // Everything that can be marked now: the Edit chip and the page

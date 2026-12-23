@@ -275,9 +275,9 @@ Wallpaper Engine has four kinds: scene, video, web, application. Measured with i
 Read by Claude and seven `agy` reviewers; every task below was checked in the code. (T) = reproduced or measured on the tablet, (R) = read only: reproduce it before the fix. Decisions in `SomeShell.md` section 6, "Tune-up".
 
 1. Bugs that can do harm
-- [ ] Power buttons: an interrupted hold (a stolen press; Enter held, then an arrow or the focus lost) still ran the action (T)
-- [ ] A wallpaper's property condition could run its own code in the shell (T)
-- [ ] A preview unlocked just before a real lock opened the lock (T)
+- [x] Power buttons: an interrupted hold (a stolen press; Enter held, then an arrow or the focus lost) still ran the action (T). Done 2026-12-23: tested offscreen with stubs (a stolen press, an arrow, lost focus, Esc, full and short holds) and in the shell with `SOMESHELL_DRY_POWER=1`
+- [x] A wallpaper's property condition could run its own code in the shell (T). Done 2026-12-23: `shell/lib/condition.js`, 59 cases against JavaScript's own answers and hostile strings; not seen with a real wallpaper here (no conditions on the tablet): look at one on the desktop
+- [x] A preview unlocked just before a real lock opened the lock (T). Done 2026-12-23: tested on the lock's state alone, never with a real lock
 
 2. Everyday bugs
 - [x] Night light stays on when turned off during its schedule (T). Done 2026-12-23
