@@ -309,7 +309,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 - [x] Displays: 10-bit does not go back to 8-bit; the mirror row hides (R). Done 2026-12-23: 10-bit and back seen on the tablet's panel; a monitor that goes off frees its mirrors, and one that is off no longer shifts the layout (two monitors: the desktop has to show it)
 - [x] Quick Share: a stopped receive leaves its cut-off file in Downloads, and a file whose name exists is saved as `1_name` while the alert opens the old one (T): `rqs_lib` reports only the plain name, so never delete by it. Done 2026-12-23: files are received in a hidden folder of their own and move out when complete; a name with a path in it is refused (rqs_lib would have written outside Downloads). Tested with two helpers on this machine, not with a phone
 - [x] "No text found" when Translate has no connection (R); a wallpaper project without a preview is unsupported (T); names with # ? % (R). Done 2026-12-23. Left: Qt's folder model shows a folder with # in its name as empty (Quick Share's Browse)
-- [ ] Scripts: Ctrl+Super+R runs `qs kill` first, `sddm/install.sh` with a broken palette, `android/install.sh --remove` leaves SDDM's button, `lockinfo.sh` markup, terminal and KDE color hooks (R)
+- [x] Scripts: Ctrl+Super+R runs `qs kill` first, `sddm/install.sh` with a broken palette, `android/install.sh --remove` leaves SDDM's button, `lockinfo.sh` markup, terminal and KDE color hooks (R). Done 2026-12-23: each with stand-ins; `sudo sddm/install.sh` and `android/install.sh --remove` were not run for real
 - [ ] Browser extension: one more `pageshow` listener per page hide (R)
 
 5. Wallpaper engine (needs the desktop)

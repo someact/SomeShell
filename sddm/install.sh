@@ -45,7 +45,8 @@ done
 palette="$state/someshell/palette.json"
 cp "$here/someshell/theme.conf" "$dest/theme.conf"
 if [ -f "$palette" ] && command -v jq >/dev/null; then
-    jq -r '
+    # Beside the defaults first: an empty or broken palette must not take them
+    if jq -r '
         (if .mode == "light" then .light else .dark end) as $p
         | (if .mode == "light" then
               { raised: $p.surface_container }
@@ -59,7 +60,13 @@ if [ -f "$palette" ] && command -v jq >/dev/null; then
           "line=\($p.outline_variant)",
           "raised=\($r.raised)",
           "error=\($p.error)"
-    ' "$palette" > "$dest/theme.conf"
+    ' "$palette" > "$dest/theme.conf.new" 2>/dev/null \
+        && grep -q '^paper=#' "$dest/theme.conf.new" && ! grep -q '=null$' "$dest/theme.conf.new"; then
+        mv "$dest/theme.conf.new" "$dest/theme.conf"
+    else
+        rm -f "$dest/theme.conf.new"
+        echo "The palette ($palette) could not be read: the default colors are used." >&2
+    fi
 fi
 # On-screen keys where a touch screen exists; Android where android/install.sh
 # set up its root service (the greeter starts it by writing a file)

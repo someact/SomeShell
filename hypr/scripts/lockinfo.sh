@@ -9,7 +9,8 @@
 #   status  ONLINE · ETHERNET. / BATTERY 82%, CHARGING.
 
 # Spaced capitals (pango markup, hyprlock labels read it)
-sp() { printf '<span letter_spacing="2600">%s</span>\n' "$1"; }
+# (a network's name can hold & < >: unescaped, the whole label stays empty)
+sp() { printf '<span letter_spacing="2600">%s</span>\n' "$(sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' <<<"$1")"; }
 
 roman() {
     local n=$1 out="" v s
@@ -41,7 +42,8 @@ case "$1" in
             conn=$(nmcli -t -f TYPE,NAME connection show --active 2>/dev/null | grep -vE '^(loopback|bridge|tun|wireguard)' | head -1)
             case "$conn" in
                 *ethernet*) lines+=("ONLINE · ETHERNET.") ;;
-                *wireless*) lines+=("ONLINE · ${conn#*:}.") ;;
+                # (nmcli writes : and \ in a name as \: and \\)
+                *wireless*) lines+=("ONLINE · $(sed 's/\\\(.\)/\1/g' <<<"${conn#*:}").") ;;
                 "") lines+=("OFFLINE.") ;;
                 *) lines+=("ONLINE.") ;;
             esac

@@ -29,6 +29,9 @@ if [ "${1:-}" = "--remove" ]; then
     rm -f "$unit" "$path" "$rules" "$tmpfiles" "$lib/android.sh"
     rm -rf /run/someshell-sddm
     systemctl daemon-reload
+    # The login screen's button too
+    theme=/usr/share/sddm/themes/someshell/theme.conf
+    [ -f "$theme" ] && sed -i 's/^android=true$/android=false/' "$theme"
     echo "Removed: the lock screen and SDDM no longer offer Android."
     exit 0
 fi

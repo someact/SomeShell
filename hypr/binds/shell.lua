@@ -63,5 +63,6 @@ for _, key in ipairs({ "SUPER_L", "SUPER_R" }) do
     hl.bind("SUPER + " .. key, super_up, { release = true, non_consuming = true, description = "Shell: Open the island" })
 end
 
-SHELL_RESTART = "qs kill -c someshell; " .. SCRIPTS .. "/shell.sh"
+-- (shell.sh stops the running one itself, with what it started)
+SHELL_RESTART = SCRIPTS .. "/shell.sh"
 SHELL_SETTINGS = "qs -c someshell ipc call settings open"
