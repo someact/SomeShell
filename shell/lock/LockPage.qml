@@ -339,7 +339,7 @@ FocusScope {
         property real sweep: s * 6
         Behavior on sweep {
             enabled: secs.s !== 0
-            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic }
         }
 
         Shape {
@@ -378,6 +378,7 @@ FocusScope {
             Digits {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: String(secs.s).padStart(2, "0")
+                roll: Motion.fast
                 size: 3.8 * root.u
                 face: Theme.font.bold
                 color: root.c.fg

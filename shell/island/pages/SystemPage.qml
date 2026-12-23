@@ -90,6 +90,7 @@ Item {
             Digits {
                 id: big
                 text: stat.value
+                roll: Motion.fast
                 size: Theme.font.headline
                 color: stat.warn ? Theme.ink.error : Theme.ink.fg
             }

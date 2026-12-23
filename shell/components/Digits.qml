@@ -12,6 +12,9 @@ Row {
     property int size: Theme.font.body
     property string face: Theme.font.bold
     property color color: Theme.ink.fg
+    // How long a roll takes. A number that changes every second rolls fast
+    // (Motion.fast): a slow one keeps the whole screen drawing half the time
+    property int roll: Motion.slow
 
     TextMetrics {
         id: widest
@@ -51,10 +54,11 @@ Row {
                 visible: slot.digit
                 y: slot.digit ? -Number(slot.ch) * root.lineHeight : 0
                 Behavior on y {
-                    NumberAnimation { duration: Motion.slow; easing.type: Motion.easing }
+                    NumberAnimation { duration: root.roll; easing.type: Motion.easing }
                 }
                 Repeater {
-                    model: 10
+                    // (a colon or a percent sign needs no digits)
+                    model: slot.digit ? 10 : 0
                     Text {
                         required property int index
                         width: root.cell
