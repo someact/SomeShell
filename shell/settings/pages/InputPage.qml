@@ -235,7 +235,7 @@ Flickable {
             SetRow {
                 visible: Gestures.installed
                 label: "Gestures with three and four fingers"
-                hint: "Three: sideways for workspaces, down for the overview, up for search, tap for the keys. Four: sideways takes the window along, up maximizes it."
+                hint: "Three: sideways for workspaces, down for the overview, up for search, tap for the keys. Four: hold and drag to move a window, pinch to resize, tap to float, sideways takes it along, up maximizes it."
                 Switch {
                     checked: Config.touch.gestures
                     onToggled: on => Config.touch.gestures = on

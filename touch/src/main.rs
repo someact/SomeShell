@@ -7,7 +7,15 @@
 //       begin <n>            n (3 or 4) fingers are down
 //       swipe <n> <left|right|up|down>
 //                            as soon as they went far enough
-//       tap <n>              down and up again without moving
+//       tap <n> <x> <y>      down and up again without moving, around there
+//                            (logical px on the monitor)
+//       grab <hold|pinch> <x> <y>
+//                            four fingers rested, or went apart or together:
+//                            they have the window there until `drop`
+//       drag <dx> <dy> <sx> <sy>
+//                            how far they went since `grab`, and how much wider
+//                            and taller the hand is
+//       drop
 //       end                  all fingers of a gesture lifted
 //   - passes a sideways three-finger swipe on through a virtual touchpad
 //     (uinput) with four fingers on it, which is Hyprland's workspace swipe:
@@ -49,6 +57,9 @@ const TAP: Duration = Duration::from_millis(300);
 const TAP_MOVE: f64 = 18.0;
 const DECIDE: f64 = 24.0;
 const ACT: f64 = 90.0;
+// Four fingers resting this long have the window; so does a pinch this wide
+const HOLD: Duration = Duration::from_millis(320);
+const PINCH: f64 = 36.0;
 
 fn say(line: &str) {
     let mut out = io::stdout().lock();
@@ -350,6 +361,7 @@ enum State {
     Idle,     // fewer than three fingers
     Open,     // three or four are down, not decided yet
     Sideways, // three fingers sideways: the pad follows
+    Grab,     // four fingers have a window
     Done,     // acted, or not a gesture: wait until all fingers lift
 }
 
@@ -367,6 +379,7 @@ struct Gestures {
     start: Vec<Option<(f64, f64)>>, // where each slot landed
     base: (f64, f64), // how far the fingers were when the count last changed
     moved: f64,
+    grab: [f64; 4],   // travel and spread when it was grabbed
     side: f64,        // which way a sideways swipe set out: -1 left, 1 right
 }
 
@@ -399,10 +412,53 @@ impl Gestures {
         if n == 0.0 { (0.0, 0.0) } else { (x / n, y / n) }
     }
 
+    // How much wider and taller the hand is than when it landed
+    fn spread(&self, slots: &[Slot]) -> (f64, f64) {
+        // Smallest and largest x and y, then and now
+        let mut then = [f64::MAX, f64::MIN, f64::MAX, f64::MIN];
+        let mut now = then;
+        for (i, s) in slots.iter().enumerate() {
+            if let (true, Some(from)) = (s.down, self.start[i]) {
+                for (b, p) in [(&mut then, from), (&mut now, self.place(s))] {
+                    *b = [b[0].min(p.0), b[1].max(p.0), b[2].min(p.1), b[3].max(p.1)];
+                }
+            }
+        }
+        (now[1] - now[0] - then[1] + then[0], now[3] - now[2] - then[3] + then[2])
+    }
+
+    // The middle of the fingers that are down, or were
+    fn middle(&self) -> (f64, f64) {
+        let on: Vec<_> = self.start.iter().flatten().collect();
+        let n = on.len().max(1) as f64;
+        (on.iter().map(|p| p.0).sum::<f64>() / n, on.iter().map(|p| p.1).sum::<f64>() / n)
+    }
+
+    fn grab(&mut self, how: &str, slots: &[Slot]) {
+        let (t, s) = (self.travel(slots), self.spread(slots));
+        let m = self.middle();
+        self.grab = [t.0, t.1, s.0, s.1];
+        self.state = State::Grab;
+        say(&format!("grab {how} {:.0} {:.0}", m.0 + t.0, m.1 + t.1));
+    }
+
+    // Four fingers that may still turn into a hold: how long until they do
+    // (fingers at rest send nothing, so the loop has to wake for it)
+    fn hold_in(&self) -> Option<Duration> {
+        (self.state == State::Open && self.count == 4 && self.moved < TAP_MOVE).then(|| HOLD.saturating_sub(self.began.elapsed()))
+    }
+    fn wake(&mut self, slots: &[Slot]) {
+        if self.hold_in() == Some(Duration::ZERO) && slots.iter().filter(|s| s.down).count() == 4 {
+            self.grab("hold", slots);
+        }
+    }
+
     fn frame(&mut self, slots: &[Slot]) {
         let now = Instant::now();
         self.start.resize(slots.len(), None);
         let before = self.start.iter().filter(|s| s.is_some()).count();
+        // (before a finger that lifts now is forgotten)
+        let middle = self.middle();
         let mut landed = false;
         let mut lifted = false;
         for (i, s) in slots.iter().enumerate() {
@@ -416,7 +472,7 @@ impl Gestures {
                 let at = self.place(s);
                 let hit = self.avoid.is_some_and(|[x, y, w, h]| at.0 >= x && at.1 >= y && at.0 <= x + w && at.1 <= y + h);
                 // On the keys, or too late to belong to the others
-                if (hit || now - self.first > LAND) && self.state != State::Sideways {
+                if (hit || now - self.first > LAND) && !matches!(self.state, State::Sideways | State::Grab) {
                     self.state = State::Done;
                 }
                 self.start[i] = Some(at);
@@ -456,6 +512,15 @@ impl Gestures {
             let (dx, dy) = (t.0 - self.base.0, t.1 - self.base.1);
             self.moved = self.moved.max(dx.hypot(dy));
             let sideways = dx.abs() > dy.abs();
+            if self.count == 4 {
+                let (sx, sy) = self.spread(slots);
+                let wider = sx.abs().max(sy.abs());
+                if wider > PINCH && wider > 1.5 * dx.hypot(dy) {
+                    self.grab("pinch", slots);
+                } else {
+                    self.wake(slots);
+                }
+            }
             if self.count == 3 && self.pad.is_some() {
                 if sideways && dx.abs() > DECIDE {
                     self.state = State::Sideways;
@@ -472,6 +537,14 @@ impl Gestures {
                 };
                 say(&format!("swipe {} {way}", self.count));
                 self.state = State::Done;
+            }
+        } else if self.state == State::Grab {
+            if lifted || landed {
+                say("drop");
+                self.state = State::Done;
+            } else {
+                let (t, s, g) = (self.travel(slots), self.spread(slots), self.grab);
+                say(&format!("drag {:.0} {:.0} {:.0} {:.0}", t.0 - g[0], t.1 - g[1], s.0 - g[2], s.1 - g[3]));
             }
         } else if self.state == State::Sideways {
             if lifted {
@@ -494,7 +567,7 @@ impl Gestures {
 
         if down == 0 {
             if self.state == State::Open && self.moved < TAP_MOVE && now - self.began < TAP {
-                say(&format!("tap {}", self.count));
+                say(&format!("tap {} {:.0} {:.0}", self.count, middle.0, middle.1));
             }
             self.state = State::Idle;
             self.count = 0;
@@ -530,7 +603,7 @@ fn main() {
     say(if pad.is_some() { "ready follow" } else { "ready steps" });
     let mut g = Gestures {
         w, h, transform: transform as u32, avoid: None, pad, state: State::Idle, first: now, began: now,
-        said: false, count: 0, start: Vec::new(), base: (0.0, 0.0), moved: 0.0, side: 0.0,
+        said: false, count: 0, start: Vec::new(), base: (0.0, 0.0), moved: 0.0, grab: [0.0; 4], side: 0.0,
     };
     // Fingers of two touch screens do not make one gesture: the one touched
     // first has it until it is empty
@@ -543,7 +616,10 @@ fn main() {
             .chain(screens.iter().map(|s| s.file.as_raw_fd()))
             .map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 })
             .collect();
-        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, if playing { PAD_TICK } else { -1 }) } < 0 {
+        // Until the pad's next step, or until four resting fingers are a hold
+        let hold = g.hold_in().map_or(-1, |d| d.as_millis() as i32 + 1);
+        let wait = if playing { PAD_TICK } else { hold };
+        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, wait) } < 0 {
             if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
                 continue;
             }
@@ -552,6 +628,9 @@ fn main() {
         if next.elapsed() >= Duration::from_millis(PAD_TICK as u64 - 1) {
             next = Instant::now();
             playing = g.pad.as_mut().is_some_and(|p| p.tick());
+        }
+        if let Some(i) = owner {
+            g.wake(&screens[i].slots);
         }
         if fds[0].revents != 0 {
             let mut buf = [0u8; 512];

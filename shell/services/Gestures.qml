@@ -16,6 +16,9 @@ import qs.core
 //   3 tap         shows or hides the on-screen keys
 //   4 left/right  takes the window along to the next / previous workspace
 //   4 up          maximizes the window, or puts it back
+//   4 tap         floats the window, or tiles it again
+//   4 hold, drag  moves the window; pinch or spread resizes it
+//                 (services/WindowGrab.qml)
 // It runs only while a touch screen exists and nothing else owns the fingers
 // (lock screen, edit mode, capture picker, game mode).
 Singleton {
@@ -71,6 +74,7 @@ Singleton {
         onStarted: since = Date.now()
         onExited: {
             root.active = false;
+            WindowGrab.drop();
             // Stopped for a new setup, or its touch screen went away; a
             // helper that ends at once is not started over and over
             // (a screen that went away may be back in a moment: give it one)
@@ -96,7 +100,12 @@ Singleton {
     }
 
     function take(line) {
-        const [what, a, b] = line.split(" ");
+        const words = line.split(" ");
+        const [what, a, b] = words;
+        if (what === "drag") {
+            WindowGrab.move(words.slice(1).map(Number));
+            return;
+        }
         if (what === "ready") {
             follows = a === "follow";
             tell();
@@ -104,10 +113,27 @@ Singleton {
             active = true;
         } else if (what === "end") {
             active = false;
+        } else if (what === "grab") {
+            last = line;
+            if (!Ui.overview && !Ui.open)
+                hold(a, Number(b), Number(words[3]));
+        } else if (what === "drop") {
+            WindowGrab.drop();
+        } else if (what === "tap" && a === "4") {
+            last = line;
+            if (!Ui.overview && !Ui.open)
+                hold("tap", Number(b), Number(words[3]));
         } else if (what === "swipe" || what === "tap") {
             last = line;
             act(a, what === "tap" ? "tap" : b);
         }
+    }
+
+    function hold(what, x, y) {
+        WindowGrab.mon = mon;
+        WindowGrab.sw = screen.width;
+        WindowGrab.sh = screen.height;
+        WindowGrab.start(what, x, y);
     }
 
     // The workspace `by` steps away, 10 → 1 and 1 → 10 (as workspace_step)

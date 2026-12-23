@@ -2,7 +2,8 @@
 # Virtual multitouch screen through uinput, for scripted touch tests.
 # Usage: vtouch.py "<cmd>; <cmd>; ..."
 #   down X Y | move X Y | up | down2 X Y | up2 (a second finger) | wait SEC |
-#   fswipe N X1 Y1 X2 Y2 SEC [HOLD] | ftap N X Y (N fingers around the point, 0.05 apart along raw Y) | tap X Y | hold X Y SEC | swipe X1 Y1 X2 Y2 SEC
+#   fswipe N X1 Y1 X2 Y2 SEC [HOLD] | fdrag N X1 Y1 X2 Y2 HOLD SEC [SPREAD] (rest, then move; SPREAD: the
+#   finger distance grows to that many times) | ftap N X Y (N fingers around the point, 0.05 apart along raw Y) | tap X Y | hold X Y SEC | swipe X1 Y1 X2 Y2 SEC
 # X and Y are 0..1 fractions of the raw panel, before Hyprland's
 # touchdevice transform. Tablet (DSI-1, transform 3, 1440x900 logical):
 # logical (x, y) -> raw (1 - y/900, x/1440). Needs the input group (uinput).
@@ -63,12 +64,12 @@ def fdown(n, x, y):
         emit(EV_ABS, ABS_MT_SLOT, i); emit(EV_ABS, ABS_MT_TRACKING_ID, tid[0])
         fpos(i, n, x, y)
     emit(EV_KEY, BTN_TOUCH, 1); syn()
-def fpos(i, n, x, y):
+def fpos(i, n, x, y, k=1):
     emit(EV_ABS, ABS_MT_POSITION_X, int(x * (W - 1)))
-    emit(EV_ABS, ABS_MT_POSITION_Y, int((y + (i - (n - 1) / 2) * 0.05) * (H - 1)))
-def fmove(n, x, y):
+    emit(EV_ABS, ABS_MT_POSITION_Y, int((y + (i - (n - 1) / 2) * 0.05 * k) * (H - 1)))
+def fmove(n, x, y, k=1):
     for i in range(n):
-        emit(EV_ABS, ABS_MT_SLOT, i); fpos(i, n, x, y)
+        emit(EV_ABS, ABS_MT_SLOT, i); fpos(i, n, x, y, k)
     syn()
 def fup(n):
     for i in range(n):
@@ -84,6 +85,12 @@ try:
         elif a[0] == "move": pos(f[0], f[1])
         elif a[0] == "up": up()
         elif a[0] == "ftap": fdown(int(f[0]), f[1], f[2]); time.sleep(0.08); fup(int(f[0]))
+        elif a[0] == "fdrag":
+            c, n, k = int(f[0]), max(2, int(f[6] * 60)), f[7] if len(f) > 7 else 1
+            fdown(c, f[1], f[2]); time.sleep(f[5])
+            for i in range(1, n + 1):
+                time.sleep(f[6] / n); fmove(c, f[1] + (f[3] - f[1]) * i / n, f[2] + (f[4] - f[2]) * i / n, 1 + (k - 1) * i / n)
+            time.sleep(0.1); fup(c)
         elif a[0] == "fswipe":
             c, n = int(f[0]), max(2, int(f[5] * 60))
             fdown(c, f[1], f[2])
