@@ -314,7 +314,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 
 5. Wallpaper engine (needs the desktop)
 - [x] Broken `.tex` and `.pkg` files: sizes checked before use; `..` stays inside the wallpaper's folder (R). 2026-12-23: a texture that says it is bigger than its data crashed somewall, one with an impossible frame count aborted it; both now leave the layer out. A `project.json` that names a video outside its folder is refused. The unbroken scene renders the same, pixel for pixel
-- [ ] Scenes: the main loop spins between frames; per-monitor pause never stops the video decoder (R)
+- [x] Scenes: the main loop spins between frames; per-monitor pause never stops the video decoder (R). 2026-12-23, on the tablet with a temporary second (headless) output: a paused video on one of two monitors 343 % of a core → 0, a scene on two monitors of different sizes 23 → 10 % (its buffers were made anew every frame), one scene at 60 fps 9 → 7 %; unplugging and plugging a monitor keeps its pause
 - [ ] The rest of `agy`'s list for `wall/`: scripts, puppets, text, pausing a web page while it loads (R)
 
 6. Cleanup

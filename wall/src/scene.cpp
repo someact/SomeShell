@@ -137,14 +137,6 @@ Scene::~Scene() {
     if (bloom_extract_prog_) glDeleteProgram(bloom_extract_prog_);
     if (bloom_blur_prog_) glDeleteProgram(bloom_blur_prog_);
     if (bloom_add_prog_) glDeleteProgram(bloom_add_prog_);
-    if (main_fbo_) glDeleteFramebuffers(1, &main_fbo_);
-    if (main_tex_) glDeleteTextures(1, &main_tex_);
-    if (copy_fbo_) glDeleteFramebuffers(1, &copy_fbo_);
-    if (copy_tex_) glDeleteTextures(1, &copy_tex_);
-    for (int i = 0; i < 2; ++i) {
-        if (bloom_fbo_[i]) glDeleteFramebuffers(1, &bloom_fbo_[i]);
-        if (bloom_tex_[i]) glDeleteTextures(1, &bloom_tex_[i]);
-    }
 }
 
 void Scene::set_assets_dir(const fs::path& assets_dir) {
@@ -1309,15 +1301,19 @@ void main() {
 }
 
 void Scene::ensure_fbos(int w, int h) {
-    if (fbo_w_ == w && fbo_h_ == h && main_fbo_ != 0) return;
-    fbo_w_ = w;
-    fbo_h_ = h;
-    create_fbo_target(main_fbo_, main_tex_, w, h);
-    create_fbo_target(copy_fbo_, copy_tex_, w, h);
-    int bw = std::max(1, w / 4);
-    int bh = std::max(1, h / 4);
-    create_fbo_target(bloom_fbo_[0], bloom_tex_[0], bw, bh);
-    create_fbo_target(bloom_fbo_[1], bloom_tex_[1], bw, bh);
+    // One set per size: two monitors of different sizes would make them anew
+    // on every frame
+    auto take = [&](GLuint& fbo, GLuint& tex, int tw, int th, int slot) {
+        const Pooled& t = target(tw, th, GL_RGBA8, slot, 0);
+        fbo = t.fbo;
+        tex = t.tex;
+    };
+    take(main_fbo_, main_tex_, w, h, -10);
+    take(copy_fbo_, copy_tex_, w, h, -11);
+    if (bloom_enabled_) {
+        take(bloom_fbo_[0], bloom_tex_[0], std::max(1, w / 4), std::max(1, h / 4), -12);
+        take(bloom_fbo_[1], bloom_tex_[1], std::max(1, w / 4), std::max(1, h / 4), -13);
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 

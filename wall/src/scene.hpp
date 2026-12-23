@@ -352,10 +352,9 @@ private:
     GLuint bloom_blur_prog_ = 0;
     GLuint bloom_add_prog_ = 0;
 
-    // Scene FBOs (main render target + copy for _rt_FullFrameBuffer + effect ping-pong + bloom)
-    int fbo_w_ = 0;
-    int fbo_h_ = 0;
     int screen_w_ = 1920, screen_h_ = 1080; // the last screen drawn on
+    // The picture being drawn, a copy of it for _rt_FullFrameBuffer, and bloom:
+    // this frame's from the pool below, for the size of the monitor drawn on
     GLuint main_fbo_ = 0, main_tex_ = 0;
     GLuint copy_fbo_ = 0, copy_tex_ = 0;
     // Buffers effects draw into, by size, format, place in the effect and (for

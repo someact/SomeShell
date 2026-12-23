@@ -342,8 +342,8 @@ void WaylandApp::on_registry_global(uint32_t name, const char* iface, uint32_t v
         s->wl_name = name;
         s->output = static_cast<wl_output*>(
             wl_registry_bind(registry_, name, &wl_output_interface, std::min(ver, 4u)));
-        auto* pair = new std::pair<WaylandApp*, OutputSurface*>(this, s.get());
-        wl_output_add_listener(s->output, &kOutListener, pair);
+        s->self = {this, s.get()};
+        wl_output_add_listener(s->output, &kOutListener, &s->self);
         surfaces_.push_back(std::move(s));
     }
 }
@@ -450,8 +450,8 @@ void WaylandApp::create_layer_surface(OutputSurface& s) {
     zwlr_layer_surface_v1_set_keyboard_interactivity(
         s.layer_surface, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
 
-    auto* pair = new std::pair<WaylandApp*, OutputSurface*>(this, &s);
-    zwlr_layer_surface_v1_add_listener(s.layer_surface, &kLayerListener, pair);
+    s.self = {this, &s};
+    zwlr_layer_surface_v1_add_listener(s.layer_surface, &kLayerListener, &s.self);
     wl_surface_commit(s.surface);
 }
 
@@ -464,10 +464,10 @@ void WaylandApp::create_window_surface(int w, int h) {
     s->height = h;
     s->surface = wl_compositor_create_surface(compositor_);
     s->xdg_surf = xdg_wm_base_get_xdg_surface(xdg_wm_, s->surface);
-    auto* pair = new std::pair<WaylandApp*, OutputSurface*>(this, s.get());
-    xdg_surface_add_listener(s->xdg_surf, &kXdgSurfListener, pair);
+    s->self = {this, s.get()};
+    xdg_surface_add_listener(s->xdg_surf, &kXdgSurfListener, &s->self);
     s->xdg_top = xdg_surface_get_toplevel(s->xdg_surf);
-    xdg_toplevel_add_listener(s->xdg_top, &kXdgTopListener, pair);
+    xdg_toplevel_add_listener(s->xdg_top, &kXdgTopListener, &s->self);
     xdg_toplevel_set_title(s->xdg_top, "somewall preview");
     wl_surface_commit(s->surface);
 
@@ -478,7 +478,11 @@ void WaylandApp::create_window_surface(int w, int h) {
 }
 
 void WaylandApp::destroy_output_surface(OutputSurface& s) {
+    if (pointer_surf_ == &s) pointer_surf_ = nullptr;
     if (s.egl_surface != EGL_NO_SURFACE && egl_dpy_ != EGL_NO_DISPLAY) {
+        // The one drawn on last goes: the context stays current without a
+        // surface, so the scene's textures can still be made and freed
+        if (eglGetCurrentSurface(EGL_DRAW) == s.egl_surface) eglMakeCurrent(egl_dpy_, EGL_NO_SURFACE, EGL_NO_SURFACE, egl_ctx_);
         eglDestroySurface(egl_dpy_, s.egl_surface);
         s.egl_surface = EGL_NO_SURFACE;
     }

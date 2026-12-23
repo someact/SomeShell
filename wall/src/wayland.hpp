@@ -24,7 +24,11 @@ struct wp_viewport;
 
 namespace sw {
 
+class WaylandApp;
+
 struct OutputSurface {
+    // What the Wayland listeners of this surface get
+    std::pair<WaylandApp*, OutputSurface*> self;
     uint32_t wl_name = 0;
     wl_output* output = nullptr;
     std::string name;

@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <poll.h>
 #include <string>
 #include <thread>
@@ -235,14 +236,6 @@ int main(int argc, char** argv) {
 
     // Offscreen screenshot mode (for automated visual verification!)
     if (!headless_shot.empty()) {
-        GLuint shot_fbo = 0, shot_tex = 0;
-        glGenTextures(1, &shot_tex);
-        glBindTexture(GL_TEXTURE_2D, shot_tex);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, win_w, win_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        glGenFramebuffers(1, &shot_fbo);
-        glBindFramebuffer(GL_FRAMEBUFFER, shot_fbo);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, shot_tex, 0);
-
         for (int f = 0; f < shot_frames; ++f) {
             // Sweep cursor slightly so parallax and mouse-trail particles visibly activate
             float t = static_cast<float>(f) / std::max(1, shot_frames - 1);
@@ -263,16 +256,13 @@ int main(int argc, char** argv) {
             if (f < 10) std::this_thread::sleep_for(std::chrono::milliseconds(25));
         }
 
-        // Render final frame into shot_fbo? Note: Scene::render binds FBO 0 at the end,
-        // which is our EGL pbuffer surface! So glReadPixels reads directly from FBO 0!
+        // Scene::render ends on framebuffer 0, our EGL pbuffer: glReadPixels reads that
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         scene.render(win_w, win_h);
         glFinish();
 
         bool ok = save_ppm(headless_shot, win_w, win_h);
         std::cerr << "[somewall] saved screenshot: " << headless_shot << " (" << (ok ? "ok" : "failed") << ")\n";
-        glDeleteFramebuffers(1, &shot_fbo);
-        glDeleteTextures(1, &shot_tex);
         return ok ? 0 : 1;
     }
 
@@ -283,7 +273,27 @@ int main(int argc, char** argv) {
         ::fcntl(STDIN_FILENO, F_SETFL, fl | O_NONBLOCK);
     }
 
+    // What the shell said about each monitor (kept by name: it can come before
+    // the monitor's surface does), and about those it did not name
+    std::map<std::string, bool> paused_on;
+    bool paused_others = false;
+    // Nothing is shown anywhere: videos stop decoding too
     bool global_paused = false;
+    auto apply_pause = [&]() {
+        bool shown = false;
+        for (auto& s : app.surfaces()) {
+            const auto it = paused_on.find(s->name);
+            const bool on = it != paused_on.end() ? it->second : paused_others;
+            // Drawn again once it shows: an image or a paused video has no next frame
+            if (s->paused && !on) s->dirty = true;
+            s->paused = on;
+            // A monitor that is not ours has no surface
+            if (s->surface && !s->closed && !on) shown = true;
+        }
+        if (global_paused == !shown) return;
+        global_paused = !shown;
+        scene.set_paused(global_paused);
+    };
     auto mark_dirty = [&]() {
         for (auto& s : app.surfaces()) s->dirty = true;
     };
@@ -321,21 +331,12 @@ int main(int argc, char** argv) {
             const bool on = cmd == "pause";
             std::string mon = msg["monitor"].as_string();
             if (mon.empty()) {
-                global_paused = on;
-                for (auto& s : app.surfaces()) s->paused = on;
+                paused_on.clear();
+                paused_others = on;
             } else {
-                for (auto& s : app.surfaces()) {
-                    if (s->name == mon) s->paused = on;
-                }
+                paused_on[mon] = on;
             }
-            bool all_p = true;
-            for (auto& s : app.surfaces()) {
-                if (!s->paused) all_p = false;
-                // Drawn again once it shows: an image or a paused video has no next frame
-                if (!on) s->dirty = true;
-            }
-            global_paused = all_p;
-            scene.set_paused(all_p);
+            apply_pause();
         } else if (cmd == "load") {
             std::string p = msg["path"].as_string();
             if (!p.empty()) {
@@ -398,19 +399,23 @@ int main(int argc, char** argv) {
     auto next_cursor = clock::now();
     const auto cursor_every = std::chrono::milliseconds(33);
 
+    bool any_active = false; // something shows
+    bool any_dirty = false;  // and has to be drawn whether or not it moved
+    auto look = [&]() {
+        apply_pause();
+        any_active = any_dirty = false;
+        for (const auto& s : app.surfaces()) {
+            if (!s->configured || s->closed || s->paused || s->egl_surface == EGL_NO_SURFACE) continue;
+            any_active = true;
+            any_dirty = any_dirty || s->dirty;
+        }
+    };
+
+    look();
     report("ready", "");
 
     while (!g_stop && !app.should_quit()) {
-        bool any_active = false;
-        bool any_dirty = false;
-        if (!global_paused) {
-            for (const auto& s : app.surfaces()) {
-                if (s->configured && !s->closed && !s->paused) {
-                    any_active = true;
-                    if (s->dirty) any_dirty = true;
-                }
-            }
-        }
+        look();
         const bool event_paced = scene.is_static_paced();
         const int wake = (any_active && event_paced) ? scene.wake_fd() : -1;
 
@@ -422,8 +427,8 @@ int main(int argc, char** argv) {
             if (any_dirty) {
                 poll_ms = 0;
             } else if (!event_paced) {
-                auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(next_frame - now).count();
-                poll_ms = static_cast<int>(std::max<long long>(0, wait));
+                // Rounded up: the last part of a millisecond is not worth spinning through
+                poll_ms = static_cast<int>(std::max<long long>(0, std::chrono::ceil<std::chrono::milliseconds>(next_frame - now).count()));
             }
         }
 
@@ -461,12 +466,7 @@ int main(int argc, char** argv) {
         if (!app.poll_events()) break;
 
         // Recount after events and IPC (a pause or a configure may have come in)
-        any_active = false;
-        if (!global_paused) {
-            for (const auto& s : app.surfaces()) {
-                if (s->configured && !s->closed && !s->paused) { any_active = true; break; }
-            }
-        }
+        look();
         if (!any_active || !scene.is_loaded()) {
             prev_time = clock::now();
             continue;
@@ -474,10 +474,12 @@ int main(int argc, char** argv) {
 
         now = clock::now();
         if (!event_paced) {
-            if (now < next_frame) continue;
+            const bool early = now < next_frame;
+            if (early && !any_dirty) continue;
             auto frame_dur = std::chrono::microseconds(1000000 / std::max(1, target_fps));
             next_frame += frame_dur;
-            if (next_frame < now) next_frame = now + frame_dur; // fell behind: no catch-up burst
+            // Fell behind: no catch-up burst. A new size drawn early: the next one a frame from now
+            if (early || next_frame < now) next_frame = now + frame_dur;
         }
         float dt = std::chrono::duration<float>(now - prev_time).count();
         prev_time = now;
@@ -497,7 +499,7 @@ int main(int argc, char** argv) {
         bool updated = false;
         for (auto& s : app.surfaces()) {
             if (!s->configured || s->closed || s->paused || s->egl_surface == EGL_NO_SURFACE) continue;
-            if (!app.make_current(*s)) continue;
+            if (!app.make_current(*s)) { s->dirty = false; continue; }
             if (!updated) {
                 scene.set_screen_size(s->width, s->height);
                 changed = scene.update(dt);
