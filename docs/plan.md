@@ -291,7 +291,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 - [ ] "Recording saved" also when it failed (R)
 - [ ] The separate dock hides while a window is maximized (R)
 - [ ] The power key does not lock on the press after a wake by mouse or key (R)
-- [ ] The bottom touch strip takes mouse clicks on the lowest 20 px: only in touch mode (R)
+- [x] The bottom touch strip takes mouse clicks on the lowest 20 px: only in touch mode (R). Done 2026-12-23: off once a mouse has moved, back with the next finger; tested with a virtual mouse and `vtouch.py`
 - [ ] WARP tile stuck on "Connecting", keyboard mark: a text field keeps the keyboard after the mark leaves it (T), a 0 % monitor reads as 50 % (R)
 
 3. Speed, battery, memory (tablet numbers)

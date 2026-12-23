@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import qs.core
+import qs.services
 
 // Touch screen edges (SomeShell.md section 5, "Touch"), loaded only while a
 // touch screen exists, on the monitor it maps to (services/Touch.qml). Two
@@ -11,8 +12,9 @@ import qs.core
 //   top     pull down: the island opens on Control and follows the finger;
 //           past a third of its height it stays open, else it closes
 //   bottom  swipe up: a short swipe shows the dock (Notch and Plain), a long
-//           one opens the overview. The mouse on it shows the dock as well
-//           (the strip covers the dock's own edge)
+//           one opens the overview. It lies over the windows' lowest
+//           pixels, so it is open to input only while fingers are used (or
+//           no mouse has moved); the mouse has the dock's own edge
 // Left and right edges are Hyprland's own workspace swipe (input.lua).
 // Widths: a real finger's contact point lands a few millimetres in from the
 // glass edge (12 and 8 px, about 2 and 1.3 mm on the Pad 6, only ever caught
@@ -70,6 +72,10 @@ Scope {
         WlrLayershell.namespace: "someshell:edge"
         WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        readonly property bool on: Touch.touchMode || !Touch.hasMouse || !Touch.access
+        mask: on ? null : nothing
+        Region { id: nothing }
 
         readonly property real overviewAt: root.modelData.height * 0.25
         property bool revealed: false
