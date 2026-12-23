@@ -96,11 +96,21 @@ function parseRule(v) {
 function parse(text) {
     const events = [];
     let ev = null;
+    // Blocks inside an event (an alarm has its own text and length)
+    let inner = 0;
     for (const l of lines(text)) {
-        if (l.name === "BEGIN" && l.value.toUpperCase() === "VEVENT") {
+        if (ev && l.name === "BEGIN") {
+            inner++;
+        } else if (inner > 0) {
+            if (l.name === "END")
+                inner--;
+        } else if (l.name === "BEGIN" && l.value.toUpperCase() === "VEVENT") {
             ev = { uid: "", title: "", place: "", start: null, end: null, allDay: false, duration: -1, rule: null, exdates: [], recurrenceId: null, cancelled: false };
         } else if (l.name === "END" && l.value.toUpperCase() === "VEVENT") {
-            if (ev && ev.start && !ev.cancelled) {
+            if (ev && ev.cancelled && ev.recurrenceId !== null) {
+                // One repeat called off: kept, so that it is left out
+                events.push(ev);
+            } else if (ev && ev.start && !ev.cancelled) {
                 if (!ev.end)
                     ev.end = new Date(ev.start.getTime() + (ev.duration >= 0 ? ev.duration : ev.allDay ? DAY : 0));
                 events.push(ev);
@@ -215,6 +225,8 @@ function occurrences(events, from, to) {
             out.push({ title: ev.title || "(no title)", place: ev.place, start: start, end: end, allDay: ev.allDay });
     };
     for (const ev of events) {
+        if (ev.cancelled)
+            continue;
         if (!ev.rule || ev.recurrenceId !== null) {
             add(ev, ev.start);
             continue;
