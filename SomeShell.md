@@ -414,6 +414,12 @@ Rules that fix the old bugs by design:
 7. **Settings live in the shell.** Edit mode and the control panel replace most of the separate settings app; a settings page remains only for rare options.
 8. **Testable.** Every feature can be triggered from the command line (IPC), so each bug can be reproduced and tested after a fix.
 
+> [!check] Tune-up (user, 2026-12-23: "let optimize our shell"; the choices are Claude's suggestions, agreed by the user; tasks in `docs/plan.md`, "Review and tune-up")
+> - The level meter on the resting island moves at 15 frames a second, not at the screen's rate.
+> - The strip along the bottom edge (swipe up) is there only in touch mode, so a mouse can click the lowest pixels. The first swipe after using the mouse may not count.
+> - Recording a region is not built: its key says "not available yet" until it is.
+> - What comes with a downloaded wallpaper is never run as code in the shell (`shell/lib/condition.js`).
+
 Before building, reproduce each old bug on v1 and write down the cause, so the design really avoids it:
 - [ ] Super+Tab not switching workspace: when, and what was focused
 - [ ] Window not focused after a workspace change: with keys, mouse or overview?

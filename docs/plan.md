@@ -271,6 +271,53 @@ Wallpaper Engine has four kinds: scene, video, web, application. Measured with i
 - [ ] B 3D models and lights (later). Another test: `3589454154` (Saturn: 24 models, the largest 163 MB, 2 lights, a moving camera, 92 scripts): only its clock and icons show for now (the scripts run since D)
 - [x] Decided (user, 2026-12-22): wallpapers may react to what plays, on by default; application wallpapers stay unsupported
 
+## Review and tune-up (user, 2026-12-23: "full analysis reviewing code find bugs")
+Read by Claude and seven `agy` reviewers; every task below was checked in the code. (T) = reproduced or measured on the tablet, (R) = read only: reproduce it before the fix. Decisions in `SomeShell.md` section 6, "Tune-up".
+
+1. Bugs that can do harm
+- [ ] Power buttons: an interrupted hold (a stolen press; Enter held, then an arrow or the focus lost) still ran the action (T)
+- [ ] A wallpaper's property condition could run its own code in the shell (T)
+- [ ] A preview unlocked just before a real lock opened the lock (T)
+
+2. Everyday bugs
+- [ ] Night light stays on when turned off during its schedule (T)
+- [ ] Super+K and the screen recording keys still say "Comes in step 8"; record a region: "not available yet" (R)
+- [ ] The Wi-Fi password field is emptied when a network's signal changes (T)
+- [ ] Rename and delete on a preset card cannot be clicked (T)
+- [ ] Capture picker: shows an old picture (T); a tapped window is not taken, no cancel or whole-screen button for a finger (R)
+- [ ] Calendar: an alarm's text and length replace the event's; a cancelled repeat still shows (T)
+- [ ] Search math: `floor(1.9)^2`, big and tiny results, copying a negative result (T)
+- [ ] Quick Share: the helper stays off after a crash, cancelling a receive does nothing, a withdrawn offer stays (R)
+- [ ] "Recording saved" also when it failed (R)
+- [ ] The separate dock hides while a window is maximized (R)
+- [ ] The power key does not lock on the press after a wake by mouse or key (R)
+- [ ] The bottom touch strip takes mouse clicks on the lowest 20 px: only in touch mode (R)
+- [ ] WARP tile stuck on "Connecting", keyboard mark: a text field keeps the keyboard after the mark leaves it (T), a 0 % monitor reads as 50 % (R)
+
+3. Speed, battery, memory (tablet numbers)
+- [ ] Music meter at 15 fps (T: shell 34 % and Hyprland 23 % of a core while music plays; a test copy at 15 fps: 16 to 3 % and 23 to 6 %)
+- [ ] Huge memory pages off for the shell (T: 315 to 123 MB after use), without passing it on to the apps it starts; compare the speed
+- [ ] Lock page and System page: 19 to 20 % of a core from the digits each second (T)
+- [ ] Overview: rebuilt on every Hyprland event (R)
+- [ ] `someshell-touch` spins at 1000 Hz when one of four fingers lifts early (R)
+- [ ] Loaded without need (R): the hidden dock bar, the edit panel on other monitors, the grid dots, every file in Share's Browse, touch parts without a touch screen, `nvidia-smi` for the System widget, `lib/touch.sh` watchers
+
+4. Smaller fixes
+- [ ] Edit mode: Esc, Ctrl+Z and Delete after a field had the keyboard; tabs too wide for the tablet; Undo keeps the wrong preset name; the panel jumps to the other monitor; the card ignores the wallpaper's fit (R)
+- [ ] Peek does not shrink back (T), a disabled tile's arrow opens its page (T), right click on a tile without a page acts as a click (T), the alert's line does not start again (R)
+- [ ] Displays: 10-bit does not go back to 8-bit; the mirror row hides (R)
+- [ ] "No text found" when Translate has no connection (R); a wallpaper project without a preview is unsupported (T); names with # ? % (R)
+- [ ] Scripts: Ctrl+Super+R runs `qs kill` first, `sddm/install.sh` with a broken palette, `android/install.sh --remove` leaves SDDM's button, `lockinfo.sh` markup, terminal and KDE color hooks (R)
+- [ ] Browser extension: one more `pageshow` listener per page hide (R)
+
+5. Wallpaper engine (needs the desktop)
+- [ ] Broken `.tex` and `.pkg` files: sizes checked before use; `..` stays inside the wallpaper's folder (R)
+- [ ] Scenes: the main loop spins between frames; per-monitor pause never stops the video decoder (R)
+- [ ] The rest of `agy`'s list for `wall/`: scripts, puppets, text, pausing a web page while it loads (R)
+
+6. Cleanup
+- [ ] Unused code (`monitors_in_order`, `itemFor`, `Theme.bg`/`fg`), old crash reports, docs
+
 ## Installer (step 7, 2026-12-22)
 Decision in `SomeShell.md` section 7. `install.sh` in the repo's root.
 - [x] `install.sh`: detection, packages, Mitr, keyboard layouts, builds, links with backups, services, first colors, login parts, start; `--dry-run`, `--check`, `--rollback`
