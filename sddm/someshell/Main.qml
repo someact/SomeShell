@@ -380,17 +380,19 @@ Rectangle {
         y: 6.6 * root.u
         width: 16 * root.u
         opacity: root.step(1)
-        Repeater {
-            model: {
-                const h = root.now.getHours();
-                const part = h < 5 ? "Good night," : h < 12 ? "Good morning," : h < 18 ? "Good afternoon," : "Good evening,";
-                return [part, sddm.hostName ? "this is " + sddm.hostName + "." : "welcome back.", "Make it count."];
-            }
-            Cap {
-                required property string modelData
-                color: root.ink
-                text: modelData
-            }
+        // (not a Repeater over the lines: the clock would make them anew every second)
+        Cap {
+            readonly property int h: root.now.getHours()
+            color: root.ink
+            text: h < 5 ? "Good night," : h < 12 ? "Good morning," : h < 18 ? "Good afternoon," : "Good evening,"
+        }
+        Cap {
+            color: root.ink
+            text: sddm.hostName ? "this is " + sddm.hostName + "." : "welcome back."
+        }
+        Cap {
+            color: root.ink
+            text: "Make it count."
         }
     }
 

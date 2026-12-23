@@ -51,8 +51,7 @@ Singleton {
         widgets = look?.widgets ?? d.widgets;
         workspaces = look?.workspaces ?? d.workspaces;
         preset = presetName ?? "";
-        file.lastWrite = Date.now();
-        file.writeAdapter();
+        file.save();
     }
 
     function defaults() {
@@ -73,10 +72,16 @@ Singleton {
         // Our own write changes the file too: ignore that echo for a moment
         property real lastWrite: 0
         onFileChanged: if (Date.now() - lastWrite > 600) reload()
-        onAdapterUpdated: {
+        // Once for everything that changed in this pass (a preset sets it all)
+        function save() {
+            lastWrite = Date.now();
+            Qt.callLater(write);
+        }
+        function write() {
             lastWrite = Date.now();
             writeAdapter();
         }
+        onAdapterUpdated: save()
         onLoadFailed: error => {
             if (error === FileViewError.FileNotFound)
                 old.path = Paths.config + "/shell.json";

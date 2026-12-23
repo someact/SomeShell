@@ -52,6 +52,19 @@ PanelWindow {
             hidden.source = source;
     }
     Component.onCompleted: a.source = source
+    // The picture before is let go once the fade is over: decoded, it is as big
+    // as the screen. (The shown one stays under a live wallpaper, which would
+    // else leave black behind when it ends.)
+    onShowAChanged: drop.restart()
+    Timer {
+        id: drop
+        interval: 600
+        onTriggered: {
+            const hidden = win.showA ? b : a;
+            if (hidden.source != win.source)
+                hidden.source = "";
+        }
+    }
 
     // A right click or a long press on the empty desktop opens edit mode
     MouseArea {

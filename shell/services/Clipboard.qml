@@ -103,7 +103,7 @@ Singleton {
                     // "<id>\t<path>" for the ones that are saved screenshots
                     thumbs.command = ["sh", "-c",
                         "d=\"$1\"; s=\"$2\"; shift 2; mkdir -p \"$d\"; "
-                        + "for id; do [ -s \"$d/$id.png\" ] || cliphist decode \"$id\" > \"$d/$id.png\" 2>/dev/null; done; "
+                        + "for id; do [ -s \"$d/$id.png\" ] || { cliphist decode \"$id\" > \"$d/$id.png\" 2>/dev/null; echo new; }; done; "
                         + "[ -s \"$s\" ] || exit 0; "
                         + "for id; do [ -s \"$d/$id.sha1\" ] || sha1sum < \"$d/$id.png\" | cut -c1-40 > \"$d/$id.sha1\"; printf '%s\\t%s\\n' \"$id\" \"$(cat \"$d/$id.sha1\")\"; done "
                         + "| awk -F '\\t' 'NR == FNR { p[$1] = $2; next } ($2 in p) { print $1 \"\\t\" p[$2] }' \"$s\" - "
@@ -117,7 +117,7 @@ Singleton {
 
     // Screenshot files by entry id, from the last read
     property var files: ({})
-    // Counts finished decodes: a picture that was missing when first shown
+    // Counts the decodes that made new pictures: a picture that was missing when first shown
     // loads again (pictures add it to their address)
     property int decoded: 0
 
@@ -133,7 +133,8 @@ Singleton {
                         found[line.slice(0, tab)] = line.slice(tab + 1);
                 }
                 root.files = found;
-                root.decoded++;
+                if (text.startsWith("new\n"))
+                    root.decoded++;
                 root.entries = root.entries.map(e => e.image ? Object.assign({}, e, { file: found[e.id] ?? "" }) : e);
             }
         }

@@ -378,8 +378,11 @@ Singleton {
         // binding still had the path before, empty at the start, and magick
         // then waited on "[0]" for ever
         property string image: ""
+        // Only bare widgets are drawn in it (edit mode shows some to add)
+        readonly property bool needed: Ui.editing || Desktop.widgets.some(w => !w.card)
+        onNeededChanged: measure()
         function measure() {
-            if (running)
+            if (running || !needed || image === root.stillPath)
                 return;
             image = root.stillPath;
             if (!image)

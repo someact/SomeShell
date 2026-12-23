@@ -139,7 +139,10 @@ Singleton {
 
     // The actions for the dropped thing: { id, label, icon }
     readonly property var actions: {
-        const k = item?.kind ?? "";
+        // (first: asking for Share starts its helper)
+        if (!item)
+            return [];
+        const k = item.kind;
         const share = Share.available ? [{ id: "share", label: "Share", icon: "share" }] : [];
         if (k === "files")
             return share.concat([

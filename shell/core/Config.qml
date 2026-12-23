@@ -22,7 +22,8 @@ Singleton {
     property alias battery: adapter.battery
     property alias osk: adapter.osk
     property alias touch: adapter.touch
-    readonly property bool loaded: file.loaded
+    // (the file view says so before the values are in: one pass later)
+    property bool loaded: false
 
     FileView {
         id: file
@@ -36,10 +37,12 @@ Singleton {
             lastWrite = Date.now();
             writeAdapter();
         }
+        onLoadedChanged: Qt.callLater(() => { if (file.loaded) root.loaded = true; })
         onLoadFailed: error => {
             if (error === FileViewError.FileNotFound) {
                 lastWrite = Date.now();
                 writeAdapter();
+                root.loaded = true;      // the defaults are the settings
             }
         }
 

@@ -32,6 +32,9 @@ ShellRoot {
         Displays.saved;
         Touch.hasTouch;
     }
+    // Quick Share's helper: from the start only to receive, else
+    // when something first asks for it (Control, its page, a drop)
+    readonly property bool share: Config.loaded && Config.share.receive && Share.available
     // Asked for only with a touch screen (`&&`): without one the gestures and
     // windows by finger are never made
     readonly property bool gestures: Touch.hasTouch && Gestures.wanted
