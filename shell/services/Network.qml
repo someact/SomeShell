@@ -23,8 +23,12 @@ Singleton {
     readonly property string label: wiredUp ? "Ethernet" : activeWifi ? activeWifi.name : hasWifi && wifiOn ? "Not connected" : hasWifi ? "Wi-Fi off" : "Offline"
     readonly property string icon: wiredUp ? "settings_ethernet" : activeWifi ? "wifi" : hasWifi && wifiOn ? "wifi_find" : "wifi_off"
 
-    // Networks by signal, connected first
-    readonly property var networks: (wifi?.networks.values ?? []).slice().sort((a, b) => (b.connected - a.connected) || (b.signalStrength - a.signalStrength))
+    // Networks by signal, connected first. By the bars shown, then the name:
+    // the exact strength changes all the time and would move the rows
+    readonly property var networks: (wifi?.networks.values ?? []).slice().sort((a, b) => (b.connected - a.connected) || (bars(b) - bars(a)) || a.name.localeCompare(b.name))
+    function bars(network) {
+        return Math.ceil(network.signalStrength * 4);
+    }
 
     function setWifi(on) {
         Networking.wifiEnabled = on;

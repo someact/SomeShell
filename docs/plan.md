@@ -282,7 +282,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 2. Everyday bugs
 - [x] Night light stays on when turned off during its schedule (T). Done 2026-12-23
 - [x] Super+K and the screen recording keys still say "Comes in step 8"; record a region: "not available yet" (R). Done 2026-12-23
-- [ ] The Wi-Fi password field is emptied when a network's signal changes (T)
+- [x] The Wi-Fi password field is emptied when a network's signal changes (T). Done 2026-12-23: rows are kept when the order changes, and the order follows the bars, not every small change
 - [x] Rename and delete on a preset card cannot be clicked (T). Done 2026-12-23: also shown for a finger
 - [x] Capture picker: shows an old picture (T); a tapped window is not taken, no cancel or whole-screen button for a finger (R). Done 2026-12-23: a tapped window is taken, Whole screen and Cancel buttons with a touch screen, the magnifier above the finger
 - [x] Calendar: an alarm's text and length replace the event's; a cancelled repeat still shows (T). Done 2026-12-23

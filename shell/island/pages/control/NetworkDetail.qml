@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Networking as QsNet
 import qs.core
 import qs.components
@@ -48,8 +49,19 @@ Column {
         }
     }
 
+    // The six best, and always the one whose login is open
+    readonly property var shownNetworks: {
+        if (!Network.wifiOn)
+            return [];
+        const list = Network.networks.slice(0, 6);
+        const asked = asking ? Network.networks.find(n => n.name === asking) : undefined;
+        return !asked || list.includes(asked) ? list : list.concat([asked]);
+    }
     Repeater {
-        model: Network.wifiOn ? Network.networks.slice(0, 6) : []
+        // Rows are kept when the order changes: a login being typed stays
+        model: ScriptModel {
+            values: root.shownNetworks
+        }
 
         Column {
             id: net
@@ -149,7 +161,7 @@ Column {
                             height: 4 + index * 3
                             anchors.bottom: parent.bottom
                             radius: 1
-                            color: net.modelData.signalStrength > index * 0.25 ? Theme.ink.fg : Theme.ink.line
+                            color: Network.bars(net.modelData) > index ? Theme.ink.fg : Theme.ink.line
                         }
                     }
                 }
