@@ -63,7 +63,7 @@ Item {
             Image {
                 anchors.fill: parent
                 readonly property string still: Wallpaper.stillFor(root.screen.name)
-                source: still ? "file://" + still : ""
+                source: Paths.url(still)
                 // Decoded once at the screen's size: a size that follows the
                 // card would decode again on every frame of the zoom
                 sourceSize: Qt.size(root.sw, root.sh)

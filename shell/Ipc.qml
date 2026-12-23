@@ -276,7 +276,7 @@ Scope {
         function take(data: string): void {
             const parts = data.trim().split(/\s+/);
             const urls = parts.every(p => /^(file:\/\/|https?:\/\/|\/)/.test(p))
-                ? parts.map(p => p.startsWith("/") ? "file://" + p : p) : [];
+                ? parts.map(p => p.startsWith("/") ? Paths.url(p) : p) : [];
             Drop.take(urls, urls.length ? "" : data, [], "");
         }
         function image(url: string): void { Drop.take([], "", ["application/x-moz-file-promise-url"], url); }

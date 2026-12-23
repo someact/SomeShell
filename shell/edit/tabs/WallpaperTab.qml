@@ -349,7 +349,7 @@ Item {
                             anchors.fill: parent
                             anchors.margins: cell.current ? 2 : 0
                             visible: status === AnimatedImage.Ready
-                            source: cell.gif && tap.hovered ? "file://" + cell.modelData.preview : ""
+                            source: cell.gif && tap.hovered ? Paths.url(cell.modelData.preview) : ""
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             playing: tap.hovered
@@ -552,7 +552,7 @@ Item {
                 Image {
                     anchors.fill: parent
                     source: root.chosenFile && Wallpapers.ready[root.chosenFile.thumb] ? "file://" + root.chosenFile.thumb
-                        : Wallpaper.stills[root.chosen] ? "file://" + Wallpaper.stills[root.chosen] : ""
+                        : Wallpaper.stills[root.chosen] ? Paths.url(Wallpaper.stills[root.chosen]) : ""
                     sourceSize: Qt.size(320, 180)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
@@ -561,7 +561,7 @@ Item {
                 AnimatedImage {
                     anchors.fill: parent
                     visible: status === AnimatedImage.Ready
-                    source: /\.gif$/i.test(root.chosenFile?.preview ?? "") ? "file://" + root.chosenFile.preview : ""
+                    source: /\.gif$/i.test(root.chosenFile?.preview ?? "") ? Paths.url(root.chosenFile.preview) : ""
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                 }

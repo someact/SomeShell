@@ -12,15 +12,17 @@
 # "unsupported". Sound is never played.
 set -u
 
-tab=$'\t'
+sep=$'\x1f'
 we_dirs=()
 
 # Wallpaper Engine folders first
 while IFS= read -r -d '' pj; do
     d=${pj%/project.json}
     we_dirs+=("$d")
-    # One jq per folder: type, title, preview, file (tabs and newlines in a title become spaces)
-    IFS=$tab read -r type title preview file < <(jq -r '[
+    # One jq per folder: type, title, preview, file (tabs and newlines in a title
+    # become spaces). Not split at tabs: `read` takes two in a row for one, and an
+    # empty preview would shift the file
+    IFS=$sep read -r type title preview file < <(jq -r '[
         (((.type // "") | ascii_downcase) as $t | if $t != "" then $t
             elif ((.file // "") | test("\\.html?$"; "i")) then "web"
             elif ((.file // "") | test("\\.(mp4|webm|mkv|mov)$"; "i")) then "video"
@@ -28,7 +30,7 @@ while IFS= read -r -d '' pj; do
         ((.title // "") | gsub("[\t\n\r]"; " ")),
         (.preview // ""),
         (.file // "")
-    ] | @tsv' "$pj" 2>/dev/null) || continue
+    ] | map(tostring | gsub("[\n\u001f]"; " ")) | join("\u001f")' "$pj" 2>/dev/null) || continue
     [ -n "$title" ] || title=$(basename "$d")
     pic=""
     [ -n "$preview" ] && [ -f "$d/$preview" ] && pic="$d/$preview"

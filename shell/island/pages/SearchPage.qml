@@ -251,7 +251,7 @@ Item {
                         Image {
                             anchors.fill: parent
                             visible: !!row.modelData.image
-                            source: row.modelData.image ? "file://" + row.modelData.image : ""
+                            source: Paths.url(row.modelData.image)
                             sourceSize: Qt.size(72, 72)
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true

@@ -69,7 +69,7 @@ Item {
                     id: pic
                     anchors.fill: parent
                     visible: root.kind === "image" && status === Image.Ready
-                    source: root.kind === "image" && root.first ? "file://" + root.first.path : ""
+                    source: root.kind === "image" && root.first ? Paths.url(root.first.path) : ""
                     sourceSize: Qt.size(144, 144)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true

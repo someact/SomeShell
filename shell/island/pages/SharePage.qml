@@ -332,7 +332,7 @@ Item {
 
                     FolderListModel {
                         id: folder
-                        folder: "file://" + Share.browseDir
+                        folder: Paths.url(Share.browseDir)
                         showDirsFirst: true
                         showHidden: false
                         showDotAndDotDot: false

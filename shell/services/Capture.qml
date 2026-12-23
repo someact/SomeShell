@@ -175,7 +175,7 @@ Singleton {
             if (out === "")
                 Ui.showAlert("No color", "", "Capture · Color", "error");
             else
-                Ui.showAlert(out, "Copied", "Capture · Color", "colorize", { image: Quickshell.env("XDG_RUNTIME_DIR") + "/someshell-swatch.png?" + Date.now() });
+                Ui.showAlert(out, "Copied", "Capture · Color", "colorize", { image: Paths.url(Quickshell.env("XDG_RUNTIME_DIR") + "/someshell-swatch.png") + "?" + Date.now() });
         } else if (kind === "translate") {
             let t = null;
             try {

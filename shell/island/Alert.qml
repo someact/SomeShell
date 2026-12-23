@@ -36,7 +36,7 @@ Item {
             visible: !!root.alert.image
             anchors.fill: parent
             anchors.margins: 1
-            source: root.alert.image ? "file://" + root.alert.image : ""
+            source: root.alert.image.startsWith("file://") ? root.alert.image : Paths.url(root.alert.image)
             sourceSize: Qt.size(156, 88)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true

@@ -224,7 +224,7 @@ PanelWindow {
         Image {
             anchors.fill: parent
             readonly property string still: Wallpaper.stillFor(win.screen.name)
-            source: still ? "file://" + still : ""
+            source: Paths.url(still)
             sourceSize: win.wallSize
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
@@ -414,7 +414,7 @@ PanelWindow {
                                     anchors.fill: parent
                                     anchors.margins: parent.border.width
                                     readonly property string still: Wallpaper.stillFor(mapCell.modelData.name)
-                                    source: still ? "file://" + still : ""
+                                    source: Paths.url(still)
                                     sourceSize: win.wallSize
                                     fillMode: Image.PreserveAspectCrop
                                     asynchronous: true

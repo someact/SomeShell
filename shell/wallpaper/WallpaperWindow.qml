@@ -41,7 +41,7 @@ PanelWindow {
     readonly property string still: Wallpaper.stillFor(modelData.name)
     // The picture's fit (its own setting)
     readonly property int fill: WallSettings.fillFor(Wallpaper.pathFor(modelData.name))
-    readonly property string source: still ? "file://" + still : ""
+    readonly property string source: Paths.url(still)
     onSourceChanged: {
         const hidden = showA ? b : a;
         // Back to the picture the hidden image already holds (A → B → A):

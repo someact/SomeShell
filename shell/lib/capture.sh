@@ -90,7 +90,7 @@ read_text() {
 
 # Google Translate's free endpoint: Thai to English, anything else to Thai.
 # Prints {from, to, text, translation}; copies the translation. No answer:
-# prints nothing.
+# prints {"error":true} (nothing at all means there was no text).
 translate() {
     local text=$1 thai latin to answer result
     # Thai when Thai letters are at least 30% of all letters (a few English
@@ -101,8 +101,8 @@ translate() {
     (( thai * 10 >= (thai + latin) * 3 && thai > 0 )) && to=en
     answer=$(curl -sS --max-time 8 -G "https://clients5.google.com/translate_a/t" \
         --data-urlencode "client=dict-chrome-ex" --data-urlencode "sl=auto" \
-        --data-urlencode "tl=$to" --data-urlencode "q=$text") || return 0
-    result=$(jq -c --arg text "$text" --arg to "$to" '{from: (.[0][1] // "auto"), to: $to, text: $text, translation: .[0][0]}' <<<"$answer" 2>/dev/null) || return 0
+        --data-urlencode "tl=$to" --data-urlencode "q=$text") || { echo '{"error":true}'; return 0; }
+    result=$(jq -c --arg text "$text" --arg to "$to" '{from: (.[0][1] // "auto"), to: $to, text: $text, translation: .[0][0]}' <<<"$answer" 2>/dev/null) || { echo '{"error":true}'; return 0; }
     jq -j .translation <<<"$result" | wl-copy
     printf '%s\n' "$result"
 }
