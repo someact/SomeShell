@@ -6,7 +6,10 @@
 //   met("x.value.toString()", { x: 1 })          -> null (cannot be read)
 .pragma library
 
-const TOKEN = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([A-Za-z_][\w-]*?)\.value\b(?!\s*[.(\[])|(true|false|null|undefined)\b|(===|!==|==|!=|<=|>=|&&|\|\||[-+*\/%<>!?:()]))/y;
+const TOKEN = /\s*(?:((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([A-Za-z_$][\w$]*)\.value\b(?!\s*[.(\[])|(true|false|null|undefined)\b|(\+\+|--|===|!==|==|!=|<=|>=|&&|\|\||[-+*\/%<>!?:()]))/y;
+
+// Escapes in strings; \x, \u and numbers are not read
+const ESCAPES = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v" };
 
 function tokenize(text) {
     const out = [];
@@ -16,13 +19,14 @@ function tokenize(text) {
     while (at < text.length) {
         TOKEN.lastIndex = at;
         const m = TOKEN.exec(text);
-        if (!m)
+        // (++ and -- change a value: not a condition)
+        if (!m || m[5] === "++" || m[5] === "--" || /\\[xu0-9]/.test(m[2] ?? ""))
             return null;
         at = TOKEN.lastIndex;
         if (m[1] !== undefined)
             out.push({ value: Number(m[1]) });
         else if (m[2] !== undefined)
-            out.push({ value: m[2].slice(1, -1).replace(/\\(.)/g, "$1") });
+            out.push({ value: m[2].slice(1, -1).replace(/\\(.)/g, (all, c) => ESCAPES[c] ?? c) });
         else if (m[3] !== undefined)
             out.push({ prop: m[3] });
         else if (m[4] !== undefined)

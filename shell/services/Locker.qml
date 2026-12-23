@@ -34,7 +34,8 @@ Singleton {
     readonly property string marker: Paths.state + "/locked"
 
     function lock() {
-        if (locked)
+        // (asked again while the unlock still plays its wipe: stay locked)
+        if (locked && !opening)
             return;
         reset();
         preview = false;
