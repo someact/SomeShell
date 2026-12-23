@@ -84,7 +84,7 @@ Item {
             Ui.close();
             break;
         case "math":
-            Quickshell.execDetached(["wl-copy", String(Math.round(r.data * 1e10) / 1e10)]);
+            Quickshell.execDetached(["wl-copy", "--", Calc.plain(r.data)]);
             Ui.close();
             break;
         case "web":

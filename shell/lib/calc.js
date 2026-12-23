@@ -7,8 +7,13 @@
 
 const FUNCS = {
     sqrt: Math.sqrt, abs: Math.abs, round: Math.round, floor: Math.floor, ceil: Math.ceil,
-    sin: Math.sin, cos: Math.cos, tan: Math.tan, log: Math.log10, ln: Math.log
+    sin: x => clean(Math.sin(x), 1), cos: x => clean(Math.cos(x), 1), tan: x => clean(Math.tan(x), 1), log: Math.log10, ln: Math.log
 };
+// What a sum of numbers this big leaves behind instead of 0 (0.1 + 0.2 - 0.3,
+// sin(pi)): 0
+function clean(v, size) {
+    return Math.abs(v) < size * 1e-15 ? 0 : v;
+}
 const CONSTS = { pi: Math.PI, e: Math.E };
 
 function tokenize(s) {
@@ -58,8 +63,9 @@ function evaluate(text) {
         if (tk.t === "o" && tk.v === "-") return -power();
         if (tk.t === "o" && tk.v === "+") return power();
         if (tk.t === "w") {
-            if (tk.v in CONSTS) return CONSTS[tk.v];
-            if (tk.v in FUNCS) return FUNCS[tk.v](power());
+            if (CONSTS.hasOwnProperty(tk.v)) return CONSTS[tk.v];
+            // floor(1.9)^2: the function first, then the power
+            if (FUNCS.hasOwnProperty(tk.v)) return FUNCS[tk.v](isOp("(") ? primary() : power());
         }
         throw "token";
     }
@@ -86,7 +92,7 @@ function evaluate(text) {
         while (isOp("+") || isOp("-")) {
             const op = take().v;
             const r = product();
-            v = op === "+" ? v + r : v - r;
+            v = clean(op === "+" ? v + r : v - r, Math.max(Math.abs(v), Math.abs(r)));
         }
         return v;
     }
@@ -101,10 +107,20 @@ function evaluate(text) {
     }
 }
 
-// 1234567.891 -> "1,234,567.891" (at most 10 significant decimals)
+// The number as text, to copy: whole numbers in full, the rest to 12 digits;
+// very big and very small ones as 1.5e+30
+function plain(v) {
+    if (v === 0)
+        return "0";
+    if (Number.isSafeInteger(v))
+        return String(v);
+    const n = Number(v.toPrecision(12));
+    return Math.abs(n) > Number.MAX_SAFE_INTEGER ? n.toExponential() : String(n);
+}
+
+// 1234567.891 -> "1,234,567.891"
 function format(v) {
-    const rounded = Math.round(v * 1e10) / 1e10;
-    const parts = String(rounded).split(".");
+    const parts = plain(v).split(".");
     parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     return parts.join(".");
 }

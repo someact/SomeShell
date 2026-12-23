@@ -38,7 +38,7 @@ Singleton {
     }
 
     function copy(emoji) {
-        Quickshell.execDetached(["wl-copy", emoji]);
+        Quickshell.execDetached(["wl-copy", "--", emoji]);
         recent = [emoji].concat(recent.filter(e => e !== emoji)).slice(0, 16);
     }
 
