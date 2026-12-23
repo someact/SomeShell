@@ -164,9 +164,12 @@ Row {
         height: root.cellSize - 16
         color: Theme.ink.line
     }
-    DockTrash {
-        visible: Desktop.dock.trash
-        iconSize: root.iconSize
-        cellSize: root.cellSize
+    Loader {
+        active: Desktop.dock.trash
+        visible: active
+        sourceComponent: DockTrash {
+            iconSize: root.iconSize
+            cellSize: root.cellSize
+        }
     }
 }

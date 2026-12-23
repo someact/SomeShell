@@ -67,7 +67,12 @@ PanelWindow {
         width: bar.width
         height: bar.height
         HoverHandler {
-            onHoveredChanged: hovered ? leave.stop() : leave.restart()
+            onHoveredChanged: {
+                if (hovered)
+                    leave.stop();
+                else if (win.hovering)
+                    leave.restart();
+            }
         }
     }
 

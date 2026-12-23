@@ -14,7 +14,7 @@ Singleton {
 
     Process {
         running: root.users > 0
-        command: [Quickshell.shellPath("lib/sysmon.sh"), "2"]
+        command: [Quickshell.shellPath("lib/sysmon.sh"), "2", "nogpu"]
         stdout: SplitParser {
             onRead: line => {
                 try {

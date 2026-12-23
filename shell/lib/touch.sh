@@ -3,16 +3,14 @@
 # Runs for the shell's life; prints lines:
 #   devices <json>         {"touch":[names],"pen":[names],"pointer":[{id,name}],"keyboard":[names],"access":bool}
 #                          at start and after every plug or unplug
-#   input <kind> <eventN>  touch | pen | pointer | key: a device of that kind was used
+#   input <kind> <eventN>  touch | pen | pointer | key: the last input was this one
+#                          (when it changes)
 # Inputs are only watched while a touch screen exists (nothing else needs the
-# last input kind). A watcher blocks on one event of its device, reports it,
-# rests half a second and waits again: events, not polling, and quiet while
-# the device is. Nothing of what was typed is read beyond one event's bytes,
-# which are thrown away. uinput devices (ydotool, the shell's own keys) do
+# last input kind), by one process for all of them (lib/inputs.pl). uinput devices (ydotool, the shell's own keys) do
 # not count, except a touch screen (scripts/vtouch.py for tests).
 
 set -u
-watchers=()
+watcher=""
 
 # One device: its kind (touch, pen, pointer, key) or nothing
 kind_of() {
@@ -31,25 +29,15 @@ kind_of() {
 # Every process here is tied to its parent (setpriv --pdeathsig): when the
 # shell stops this script in any way, even SIGKILL, nothing is left behind.
 
-# One device, as its own process: `touch.sh watch <eventN> <kind>`
-if [[ ${1:-} == watch ]]; then
-    e=$2 kind=$3
-    while :; do
-        setpriv --pdeathsig KILL head -c 24 "/dev/input/$e" >/dev/null 2>&1 || exit
-        echo "input $kind $e" || exit
-        sleep 0.5
-    done
-fi
-
-stop_watchers() {
-    ((${#watchers[@]})) && kill "${watchers[@]}" 2>/dev/null
-    watchers=()
+stop_watcher() {
+    [[ -n $watcher ]] && kill "$watcher" 2>/dev/null
+    watcher=""
 }
-trap stop_watchers EXIT
+trap stop_watcher EXIT
 trap 'exit 0' TERM INT HUP
 
 scan() {
-    stop_watchers
+    stop_watcher
     local touch=() pen=() pointer=() keyboard=() list=() access=true e k name
     for d in /sys/class/input/event*; do
         [[ -e $d ]] || continue
@@ -57,7 +45,7 @@ scan() {
         k=$(kind_of "$e")
         [[ -n $k ]] || continue
         name=$(<"$d/device/name")
-        list+=("$e $k")
+        [[ -r /dev/input/$e ]] && list+=("$e:$k")
         case $k in
             touch) touch+=("$name") ;;
             pen) pen+=("$name") ;;
@@ -73,13 +61,8 @@ scan() {
         --argjson keyboard "$(printf '%s\n' "${keyboard[@]}" | jq -R . | jq -cs 'map(select(. != ""))')" \
         '{touch: $touch, pen: $pen, pointer: $pointer, keyboard: $keyboard, access: $access}')"
     ((${#touch[@]})) || return
-    for item in "${list[@]}"; do
-        e=${item% *}
-        k=${item#* }
-        [[ -r /dev/input/$e ]] || continue
-        setpriv --pdeathsig TERM "$0" watch "$e" "$k" &
-        watchers+=($!)
-    done
+    setpriv --pdeathsig TERM "$(dirname "$0")/inputs.pl" "${list[@]}" &
+    watcher=$!
 }
 
 scan

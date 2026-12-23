@@ -11,6 +11,9 @@
 set -u
 # Seconds between samples (the System page: 1, the desktop widget: 2)
 interval=${1:-1}
+# "nogpu": leave the GPU alone (the widget does not show it, and asking an
+# NVIDIA one every second keeps a laptop's awake)
+want_gpu=${2:-gpu}
 shopt -s nullglob
 
 # --- find the sensors ---------------------------------------------------
@@ -35,7 +38,9 @@ gpu_kind=""
 gpu_busy=""
 gpu_cur=""
 gpu_max=""
-if command -v nvidia-smi >/dev/null && nvidia-smi -L >/dev/null 2>&1; then
+if [ "$want_gpu" = nogpu ]; then
+    :
+elif command -v nvidia-smi >/dev/null && nvidia-smi -L >/dev/null 2>&1; then
     gpu_kind=nvidia
     coproc SMI { exec nvidia-smi --query-gpu=utilization.gpu,temperature.gpu,clocks.gr --format=csv,noheader,nounits -l 1 2>/dev/null; }
 else

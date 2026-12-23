@@ -105,6 +105,9 @@ Singleton {
     // workspaces, presets.
     property bool editing: false
     property string editTab: "wallpaper"
+    // Where the panel is: the island's monitor when it opened, wherever the
+    // mouse goes meanwhile
+    property string editMonitor: ""
     // Wallpaper tab with each monitor its own: the monitor the thumbnails set
     // (a click on a monitor's card picks it; "" = the panel's monitor)
     property string wallTarget: ""
@@ -123,6 +126,7 @@ Singleton {
         alert = null;
         if (tab)
             editTab = tab;
+        editMonitor = monitor;
         editWidget = widget ?? "";
         drawerDrag = null;
         editClosing = false;

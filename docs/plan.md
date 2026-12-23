@@ -300,9 +300,10 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 - [x] Lock page and System page: 19 to 20 % of a core from the digits each second (T). Done 2026-12-23: numbers that change every second roll in 150 ms (`Digits.roll`); System 22.6 to 8.7 %, lock 19.4 to 8.6 %, Hyprland about half
 - [x] Overview: rebuilt on every Hyprland event (R). Done 2026-12-23: only for events it shows, and only the pages that changed; ten events a second cost 0.5 % instead of 11.3 %
 - [x] `someshell-touch` spins at 1000 Hz when one of four fingers lifts early (R). Done 2026-12-23: it cost about 1 % of a core (`vtouch.py flift`)
-- [ ] Loaded without need (R): the hidden dock bar, the edit panel on other monitors, the grid dots, every file in Share's Browse, touch parts without a touch screen, `nvidia-smi` for the System widget, `lib/touch.sh` watchers
+- [x] Loaded without need (R): the hidden dock bar, the edit panel on other monitors, the grid dots, every file in Share's Browse, touch parts without a touch screen, `nvidia-smi` for the System widget, `lib/touch.sh` watchers. Done 2026-12-23: also WARP's retry every 10 s (now up to 10 minutes). Tested on the tablet with a stand-in `nvidia-smi` and without a touch screen; the second monitor's edit panel is for the desktop to look at
 
 4. Smaller fixes
+- [ ] Small loads left from the review (R): hidden wallpaper pictures kept decoded after a change or behind a live wallpaper, `Desktop.load()` writes the file many times, clipboard thumbnails decoded again on every open, Quick Share's helper started with receiving off, `magick` at each login for the widgets' text color, the login screen's greeting made again every second
 - [ ] Edit mode: Esc, Ctrl+Z and Delete after a field had the keyboard; tabs too wide for the tablet; Undo keeps the wrong preset name; the panel jumps to the other monitor; the card ignores the wallpaper's fit (R)
 - [ ] Peek does not shrink back (T), a disabled tile's arrow opens its page (T), right click on a tile without a page acts as a click (T), the alert's line does not start again (R)
 - [ ] Displays: 10-bit does not go back to 8-bit; the mirror row hides (R)

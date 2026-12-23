@@ -31,8 +31,10 @@ ShellRoot {
         Auth.registered;
         Displays.saved;
         Touch.hasTouch;
-        Gestures.wanted;
     }
+    // Asked for only with a touch screen (`&&`): without one the gestures and
+    // windows by finger are never made
+    readonly property bool gestures: Touch.hasTouch && Gestures.wanted
 
     Variants {
         model: Quickshell.screens
@@ -65,11 +67,11 @@ ShellRoot {
 
     // Windows by finger: the bar over a floating one, and where it would snap
     LazyLoader {
-        active: WindowGrab.held !== null
+        active: Touch.hasTouch && WindowGrab.held !== null
         WindowHandle {}
     }
     LazyLoader {
-        active: WindowGrab.snap !== ""
+        active: Touch.hasTouch && WindowGrab.snap !== ""
         SnapPreview {}
     }
 

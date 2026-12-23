@@ -13,7 +13,7 @@ PanelWindow {
     id: win
 
     required property ShellScreen modelData
-    readonly property bool main: Ui.monitor === "" || Ui.monitor === modelData.name
+    readonly property bool main: (Quickshell.screens.find(s => s.name === Ui.editMonitor) ?? Quickshell.screens[0])?.name === modelData.name
     readonly property real sw: modelData.width
     readonly property real sh: modelData.height
 
@@ -172,9 +172,11 @@ PanelWindow {
         }
     }
 
-    EditPanel {
+    // (only here: a hidden panel on another monitor would load its tab too)
+    Loader {
         id: panel
-        visible: win.main
+        active: win.main
+        source: "EditPanel.qml"
         opacity: win.zoom
         x: (win.sw - width) / 2
         y: win.target.y + win.target.height + 20

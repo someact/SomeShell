@@ -19,7 +19,8 @@ Singleton {
     readonly property bool onBattery: UPower.onBattery
 
     // Windows are only looked at while some rule asks for it
-    readonly property bool watchCovered: rules.covered || WallSettings.anyCovered
+    // and an animated wallpaper is there to pause
+    readonly property bool watchCovered: Wallpaper.live && (rules.covered || WallSettings.anyCovered)
 
     readonly property var state: {
         const out = {};

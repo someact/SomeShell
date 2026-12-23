@@ -65,6 +65,11 @@ Singleton {
     function refresh() {
         if (installed && !reader.running)
             reader.running = true;
+        // Someone looks: ask for the service now, not at the next retry
+        if (installed && !stream.running) {
+            retry.interval = 10000;
+            stream.running = true;
+        }
     }
 
     // Installed?
@@ -78,7 +83,8 @@ Singleton {
     }
 
     // Status: one line per change ("Status update: Connected", "Reason: …").
-    // The stream ends when the service stops; try again a little later.
+    // The stream ends when the service stops; try again later, less and less
+    // often (up to 10 minutes; the WARP page asks at once).
     Process {
         id: stream
         running: root.installed
@@ -87,6 +93,10 @@ Singleton {
             onRead: line => {
                 const m = line.match(/^Status update:\s*(.+)$/);
                 if (m) {
+                    // The service came back: its settings may be new
+                    if (root.status === "" && retry.interval > 10000)
+                        reader.running = true;
+                    retry.interval = 10000;
                     root.status = m[1].trim();
                     root.reason = "";
                     return;
@@ -104,7 +114,10 @@ Singleton {
     Timer {
         id: retry
         interval: 10000
-        onTriggered: stream.running = root.installed
+        onTriggered: {
+            interval = Math.min(600000, interval * 2);
+            stream.running = root.installed;
+        }
     }
 
     // Connect or disconnect. A refused one changes nothing, so the stream

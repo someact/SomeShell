@@ -94,24 +94,31 @@ PanelWindow {
             id: dockRow
             anchors.centerIn: parent
             spacing: 8
-            Badge {
+            // Made only in Dock style: the apps follow every window, the
+            // trash watches its folder
+            Loader {
                 anchors.verticalCenter: parent.verticalCenter
-                monitor: win.monitor
+                active: win.docked
+                sourceComponent: Badge { monitor: win.monitor }
             }
-            DockApps {
+            Loader {
                 anchors.verticalCenter: parent.verticalCenter
-                monitorName: win.monitor?.name ?? ""
+                active: win.docked
+                sourceComponent: DockApps { monitorName: win.monitor?.name ?? "" }
             }
             Item {
                 id: islandSlot
                 width: win.islandHere ? island.restWidth : 0
                 height: 1
             }
-            Tray {
+            Loader {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: win.islandHere
-                window: win
-                plain: true
+                active: win.docked && win.islandHere
+                visible: active
+                sourceComponent: Tray {
+                    window: win
+                    plain: true
+                }
             }
         }
     }

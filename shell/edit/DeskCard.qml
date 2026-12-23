@@ -75,7 +75,7 @@ Item {
             Item {
                 visible: root.widgetsTab && root.showChoice
                 Repeater {
-                    model: (wl.g.cols + 1) * (wl.g.rows + 1)
+                    model: parent.visible ? (wl.g.cols + 1) * (wl.g.rows + 1) : 0
                     Rectangle {
                         required property int index
                         readonly property real d: 4 / root.s

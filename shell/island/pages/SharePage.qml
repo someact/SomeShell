@@ -279,85 +279,86 @@ Item {
             }
         }
 
-        // BROWSE: places, the folder, Done
-        Column {
-            visible: !root.asking && Share.alive && root.view === "browse"
+        // BROWSE: places, the folder, Done. Made only while it shows: it reads
+        // the whole folder
+        Loader {
+            active: !root.asking && Share.alive && root.view === "browse"
+            visible: active
             width: parent.width
-            spacing: 10
-
-            Row {
-                spacing: 4
-                Repeater {
-                    model: [["Home", "home", ""], ["Downloads", "download", "/Downloads"], ["Pictures", "image", "/Pictures"],
-                        ["Documents", "description", "/Documents"], ["Videos", "movie", "/Videos"]]
-                    Chip {
-                        required property var modelData
-                        icon: modelData[1]
-                        label: modelData[0]
-                        active: Share.browseDir === Paths.home + modelData[2]
-                        onClicked: Share.browseDir = Paths.home + modelData[2]
-                    }
-                }
-            }
-            Row {
-                width: parent.width
-                spacing: 10
-                Tap {
-                    id: up
-                    width: 34
-                    height: 34
-                    radius: 17
-                    outlined: true
-                    enabled: Share.browseDir !== "/"
-                    onClicked: Share.browseDir = Share.browseDir.replace(/\/[^\/]+\/?$/, "") || "/"
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "arrow_upward"
-                        size: 18
-                        color: parent.fg
-                    }
-                }
-                Txt {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - up.width - 10
-                    text: Share.browseDir.replace(Paths.home, "~")
-                    elide: Text.ElideMiddle
-                    color: Theme.ink.mute
-                }
-            }
-
-            FolderListModel {
-                id: folder
-                folder: "file://" + Share.browseDir
-                showDirsFirst: true
-                showHidden: false
-                showDotAndDotDot: false
-                sortCaseSensitive: false
-            }
-            Flickable {
-                id: list
-                width: parent.width
-                height: Math.min(entries.implicitHeight, 52 * 6)
-                contentHeight: entries.implicitHeight
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
+            sourceComponent: Component {
                 Column {
-                    id: entries
-                    width: list.width
-                    Repeater {
+                    spacing: 10
+
+                    Row {
+                        spacing: 4
+                        Repeater {
+                            model: [["Home", "home", ""], ["Downloads", "download", "/Downloads"], ["Pictures", "image", "/Pictures"],
+                                ["Documents", "description", "/Documents"], ["Videos", "movie", "/Videos"]]
+                            Chip {
+                                required property var modelData
+                                icon: modelData[1]
+                                label: modelData[0]
+                                active: Share.browseDir === Paths.home + modelData[2]
+                                onClicked: Share.browseDir = Paths.home + modelData[2]
+                            }
+                        }
+                    }
+                    Row {
+                        width: parent.width
+                        spacing: 10
+                        Tap {
+                            id: up
+                            width: 34
+                            height: 34
+                            radius: 17
+                            outlined: true
+                            enabled: Share.browseDir !== "/"
+                            onClicked: Share.browseDir = Share.browseDir.replace(/\/[^\/]+\/?$/, "") || "/"
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "arrow_upward"
+                                size: 18
+                                color: parent.fg
+                            }
+                        }
+                        Txt {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - up.width - 10
+                            text: Share.browseDir.replace(Paths.home, "~")
+                            elide: Text.ElideMiddle
+                            color: Theme.ink.mute
+                        }
+                    }
+
+                    FolderListModel {
+                        id: folder
+                        folder: "file://" + Share.browseDir
+                        showDirsFirst: true
+                        showHidden: false
+                        showDotAndDotDot: false
+                        sortCaseSensitive: false
+                    }
+                    // A list that makes only the rows it shows: a folder can hold
+                    // thousands of files
+                    ListView {
+                        id: list
+                        width: parent.width
+                        height: Math.min(folder.count, 6) * 52
+                        visible: folder.count > 0
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        // (a few more below, for the arrow keys)
+                        cacheBuffer: 52 * 4
                         model: folder
-                        ListRow {
+                        delegate: ListRow {
                             id: entry
                             required property string fileName
                             required property string filePath
                             required property bool fileIsDir
                             required property int fileSize
                             required property date fileModified
-                            required property int index
                             readonly property bool picked: Share.chosen.includes(filePath)
-                            // Long folders: the first 200
-                            visible: index < 200
-                            height: visible ? implicitHeight : 0
+                            width: list.width
                             icon: fileIsDir ? "folder" : root.fileIcon(fileName)
                             iconFilled: picked
                             title: fileName
@@ -385,35 +386,35 @@ Item {
                         clickable: false
                         line: false
                     }
-                }
-            }
 
-            Item {
-                width: parent.width
-                height: 34
-                Txt {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Share.chosen.length === 0 ? "Click files to choose them" : Share.chosen.length + " chosen"
-                    caps: true
-                    color: Share.chosen.length ? Theme.ink.fg : Theme.ink.mute
-                }
-                Row {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
-                    Chip {
-                        icon: "close"
-                        label: "Cancel"
-                        onClicked: Share.view = "send"
-                    }
-                    Chip {
-                        icon: "check"
-                        label: "Done"
-                        active: true
-                        enabled: Share.chosen.length > 0
-                        onClicked: {
-                            Share.pending = { files: Share.chosen.slice(), url: "" };
-                            Share.view = "send";
+                    Item {
+                        width: parent.width
+                        height: 34
+                        Txt {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Share.chosen.length === 0 ? "Click files to choose them" : Share.chosen.length + " chosen"
+                            caps: true
+                            color: Share.chosen.length ? Theme.ink.fg : Theme.ink.mute
+                        }
+                        Row {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            Chip {
+                                icon: "close"
+                                label: "Cancel"
+                                onClicked: Share.view = "send"
+                            }
+                            Chip {
+                                icon: "check"
+                                label: "Done"
+                                active: true
+                                enabled: Share.chosen.length > 0
+                                onClicked: {
+                                    Share.pending = { files: Share.chosen.slice(), url: "" };
+                                    Share.view = "send";
+                                }
+                            }
                         }
                     }
                 }
