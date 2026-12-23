@@ -17,7 +17,7 @@ PanelWindow {
     readonly property var workspace: monitor?.activeWorkspace ?? null
     readonly property bool autoHide: Desktop.dock.autoHide
     readonly property bool empty: (workspace?.toplevels?.values.length ?? 1) === 0
-    readonly property bool shown: !(workspace?.hasFullscreen ?? false)
+    readonly property bool shown: !Ui.fullscreenOn(workspace)
         && (!autoHide || empty || hovering || touched)
     property bool hovering: false
     // Shown by a swipe up from the bottom edge (top/TouchEdges.qml): stays a

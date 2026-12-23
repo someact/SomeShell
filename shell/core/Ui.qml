@@ -79,8 +79,8 @@ Singleton {
     // which leaves the island room, so read each window's mode: bit 2 is
     // real fullscreen (1 maximized, 3 both).
     readonly property var monitorObject: Hyprland.monitors.values.find(m => m.name === monitor) ?? null
-    readonly property bool fullscreen: {
-        const ws = monitorObject?.activeWorkspace;
+    readonly property bool fullscreen: fullscreenOn(monitorObject?.activeWorkspace)
+    function fullscreenOn(ws) {
         if (!ws?.hasFullscreen)
             return false;
         const wins = ws.toplevels?.values ?? [];

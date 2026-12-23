@@ -30,7 +30,7 @@ Singleton {
             out[m.name] = {
                 locked: Locker.locked,
                 battery: onBattery,
-                fullscreen: GameMode.active || fullscreenOn(ws),
+                fullscreen: GameMode.active || Ui.fullscreenOn(ws),
                 covered: watchCovered && !!ws && coveredBy(ws, m)
             };
         }
@@ -57,19 +57,6 @@ Singleton {
         for (const name in state)
             out[name] = pausedWith(state[name], r);
         return out;
-    }
-
-    // Real fullscreen only: Hyprland's hasFullscreen is also true for a
-    // maximized window (mode bit 1), which counts as covering instead. The
-    // modes are reread on each fullscreen event (Ui.fullscreenEvents).
-    function fullscreenOn(ws) {
-        if (!ws?.hasFullscreen)
-            return false;
-        const wins = ws.toplevels?.values ?? [];
-        for (let i = 0; i < wins.length; i++)
-            if ((wins[i].lastIpcObject?.fullscreen ?? 0) & 2)
-                return true;
-        return false;
     }
 
     // Windows cover the desktop: a tiled window (tiles fill the screen), or a

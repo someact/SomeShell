@@ -289,7 +289,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 - [x] Search math: `floor(1.9)^2`, big and tiny results, copying a negative result (T). Done 2026-12-23
 - [ ] Quick Share: the helper stays off after a crash, cancelling a receive does nothing, a withdrawn offer stays (R)
 - [x] "Recording saved" also when it failed (R). Done 2026-12-23: a failure shows the recorder's last line; tested with a killed recorder
-- [ ] The separate dock hides while a window is maximized (R)
+- [x] The separate dock hides while a window is maximized (R). Done 2026-12-23
 - [x] The power key does not lock on the press after a wake by mouse or key (R). Done 2026-12-23, and the other way round: after the idle timer turned the screens off, the key only wakes them (`screens_going_off()` in `hypr/lib/util.lua`; a running hypridle has it from the next login)
 - [x] The bottom touch strip takes mouse clicks on the lowest 20 px: only in touch mode (R). Done 2026-12-23: off once a mouse has moved, back with the next finger; tested with a virtual mouse and `vtouch.py`
 - [ ] WARP tile stuck on "Connecting", keyboard mark: a text field keeps the keyboard after the mark leaves it (T), a 0 % monitor reads as 50 % (R)
