@@ -112,6 +112,7 @@ Singleton {
     // (a click on a monitor's card picks it; "" = the panel's monitor)
     property string wallTarget: ""
     readonly property string wallMonitor: (Quickshell.screens.some(s => s.name === wallTarget) ? wallTarget : "")
+        || (Quickshell.screens.some(s => s.name === editMonitor) ? editMonitor : "")
         || monitor || (Quickshell.screens[0]?.name ?? "")
     // Closing: the card zooms back to the full desktop, then edit mode ends
     property bool editClosing: false
@@ -122,11 +123,11 @@ Singleton {
     property var drawerDrag: null
     signal drawerDropped(string kind, real x, real y)
     function edit(tab, widget) {
+        editMonitor = monitor; // before the island closes and follows the mouse again
         close();
         alert = null;
         if (tab)
             editTab = tab;
-        editMonitor = monitor;
         editWidget = widget ?? "";
         drawerDrag = null;
         editClosing = false;

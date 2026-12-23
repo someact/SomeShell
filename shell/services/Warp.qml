@@ -67,6 +67,7 @@ Singleton {
             reader.running = true;
         // Someone looks: ask for the service now, not at the next retry
         if (installed && !stream.running) {
+            retry.stop();
             retry.interval = 10000;
             stream.running = true;
         }

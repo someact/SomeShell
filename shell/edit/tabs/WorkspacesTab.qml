@@ -119,6 +119,9 @@ Item {
                     const name = text.slice(0, 12);
                     if (name !== text)
                         nameField.text = name;
+                    // One letter too many, or a space: nothing changed
+                    if (name.trim() === (root.d?.name ?? ""))
+                        return;
                     root.record();
                     Spaces.set(root.n, name, root.d?.rest ?? "clock");
                 }
