@@ -68,7 +68,7 @@ Singleton {
         apps[entry.id] = { count: u.count + 1, last: Date.now() };
         history.apps = apps;
         file.writeAdapter();
-        entry.execute();
+        Run.app(entry.command, entry.workingDirectory);
     }
 
     FileView {

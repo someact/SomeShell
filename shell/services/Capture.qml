@@ -166,7 +166,7 @@ Singleton {
                 Ui.showAlert("Screenshot saved", "Copied · click to open", "Capture", "screenshot_region", { image: out, open: out });
         } else if (kind === "lens") {
             if (out.startsWith("https://")) {
-                Quickshell.execDetached(["xdg-open", out]);
+                Run.app(["xdg-open", out]);
                 Ui.showAlert("Searching with Lens", "Opened in your browser", "Capture · Lens", "image_search");
             } else {
                 Ui.showAlert("Lens failed", "Google Lens did not answer", "Capture · Lens", "error");

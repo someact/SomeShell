@@ -128,6 +128,6 @@ Flickable {
         const script = 'sudo "$(realpath "$1")" || true; echo; printf "Press Enter to close. "; read -r _';
         const install = Quickshell.shellDir + "/../sddm/install.sh";
         const run = ["sh", "-c", script, "sh", install];
-        Quickshell.execDetached(term[0] === "kitty" ? term.concat(["--title", "SomeShell: login screen"], run) : term.concat(["-e"], run));
+        Run.app(term[0] === "kitty" ? term.concat(["--title", "SomeShell: login screen"], run) : term.concat(["-e"], run));
     }
 }

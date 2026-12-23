@@ -194,13 +194,13 @@ Singleton {
         switch (id) {
         case "open":
             for (const p of paths)
-                Quickshell.execDetached(["xdg-open", p]);
+                Run.app(["xdg-open", p]);
             break;
         case "openUrl":
-            Quickshell.execDetached(["xdg-open", it.url]);
+            Run.app(["xdg-open", it.url]);
             break;
         case "show":
-            Quickshell.execDetached([script, "show", one]);
+            Run.app([script, "show", one]);
             break;
         case "copyFiles":
             Quickshell.execDetached([script, "copy-files", ...paths]);
@@ -215,7 +215,7 @@ Singleton {
             Ui.showAlert("Image copied", it.files[0].name, "Drop", "content_copy", { image: one });
             break;
         case "search":
-            Quickshell.execDetached(["xdg-open", "https://www.google.com/search?q=" + encodeURIComponent(textOf)]);
+            Run.app(["xdg-open", "https://www.google.com/search?q=" + encodeURIComponent(textOf)]);
             break;
         case "video":
         case "audio":

@@ -445,12 +445,12 @@ Item {
                                 + "  ·  " + (modelData.via === "quick" ? "Wi-Fi" : "Bluetooth")
                             onClicked: {
                                 Ui.close();
-                                Quickshell.execDetached(["xdg-open", modelData.path]);
+                                Run.app(["xdg-open", modelData.path]);
                             }
                             // Right click, Shift+Enter: in its folder
                             onRightClicked: {
                                 Ui.close();
-                                Quickshell.execDetached([Quickshell.shellPath("lib/drop.sh"), "show", modelData.path]);
+                                Run.app([Quickshell.shellPath("lib/drop.sh"), "show", modelData.path]);
                             }
                         }
                     }

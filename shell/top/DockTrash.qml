@@ -36,7 +36,7 @@ Item {
     }
 
     function openTrash() {
-        Quickshell.execDetached(["sh", "-c", "gio open trash:/// || xdg-open trash:///"]);
+        Run.app(["sh", "-c", "gio open trash:/// || xdg-open trash:///"]);
     }
     function emptyTrash() {
         confirming = false;

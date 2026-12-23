@@ -88,7 +88,7 @@ Item {
             Ui.close();
             break;
         case "web":
-            Qt.openUrlExternally("https://www.google.com/search?q=" + encodeURIComponent(r.data));
+            Run.app(["xdg-open", "https://www.google.com/search?q=" + encodeURIComponent(r.data)]);
             Ui.close();
             break;
         case "command":

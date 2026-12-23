@@ -57,6 +57,7 @@ SomeShell Reimagined (`../SomeShell-Reimagined`) is a fork; its `scripts/switch.
 - `Image` keeps the last picture of a file name: `cache: false` when the file is written again (the capture picker).
 - Fullscreen: `Ui.fullscreenOn(workspace)`; Hyprland's `hasFullscreen` is also true for a maximized window.
 - `Touch.hasMouse` ignores uinput mice, so with `ydotool` alone the bottom touch strip still covers the lowest 20 px (reveal the dock with a short `vtouch.py` swipe). The Pad's monitor can sit at a layout offset (y 180 on 2026-12-23): Hyprland's cursor positions include it, the shell's do not.
+- Start apps, files and links with `Run.app([...])` (`core/Run.qml`), not `execDetached`: the shell runs without huge memory pages (`shell.sh`, `lib/run.pl`) and its children inherit that. Test it with `grep THP_enabled /proc/<pid>/status`.
 - Qt's JavaScript has no `Array.prototype.flatMap`; build arrays with a loop. A property named `top`, `bottom`, `left`, `right` etc. on an Item clashes with its anchor lines ("Cannot override FINAL property").
 - After many live reloads, `qs kill` can segfault in a Wayland destructor, and Quickshell's crash handler relaunches the shell as `quickshell` (a second copy draws over the first). `hypr/scripts/shell.sh` now stops every copy (with its child processes, which otherwise live on under systemd, and leftover crash reporters) before it starts, so always restart through it.
 

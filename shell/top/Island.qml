@@ -268,7 +268,7 @@ Item {
             onTapped: {
                 // An alert about a file (a screenshot) opens it
                 if (root.mode === "alert" && Ui.alert?.open) {
-                    Quickshell.execDetached(["xdg-open", Ui.alert.open]);
+                    Run.app(["xdg-open", Ui.alert.open]);
                     Ui.alert = null;
                     return;
                 }

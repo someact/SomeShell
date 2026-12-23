@@ -44,4 +44,7 @@ for p in $(pgrep -x quickshell); do
     grep -qa __QUICKSHELL_CRASH_DUMP_PID "/proc/$p/environ" 2>/dev/null && kill -9 "$p" 2>/dev/null
 done
 
-exec qs -c someshell "$@"
+# Without huge memory pages (2 MB at once, on for everything on Arch): Qt's
+# many small pools then take 3 times the memory they use. What the shell
+# starts inherits this, so apps go through lib/run.pl, which puts it back.
+exec "$(dirname "$(realpath "$0")")/../../shell/lib/run.pl" --no-huge-pages qs -c someshell "$@"

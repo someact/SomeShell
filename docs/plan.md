@@ -296,7 +296,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 
 3. Speed, battery, memory (tablet numbers)
 - [x] Music meter at 15 fps (T: shell 34 % and Hyprland 23 % of a core while music plays; a test copy at 15 fps: 16 to 3 % and 23 to 6 %). Done 2026-12-23: `components/Beat.qml`, also for the recording dot; while music plays the shell uses 6.6 % and Hyprland 6.8 %
-- [ ] Huge memory pages off for the shell (T: 315 to 123 MB after use), without passing it on to the apps it starts; compare the speed
+- [x] Huge memory pages off for the shell (T: 315 to 123 MB after use), without passing it on to the apps it starts; compare the speed. Done 2026-12-23: `lib/run.pl`, apps go through `core/Run.qml`; after the same use 126 MB instead of 310, the same processor time (7.1 and 6.8 s)
 - [ ] Lock page and System page: 19 to 20 % of a core from the digits each second (T)
 - [ ] Overview: rebuilt on every Hyprland event (R)
 - [ ] `someshell-touch` spins at 1000 Hz when one of four fingers lifts early (R)

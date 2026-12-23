@@ -142,11 +142,11 @@ Singleton {
     // A saved screenshot's file: open it, show it in its folder, copy its path
     function openFile(entry) {
         if (entry?.file)
-            Quickshell.execDetached(["xdg-open", entry.file]);
+            Run.app(["xdg-open", entry.file]);
     }
     function showFile(entry) {
         if (entry?.file)
-            Quickshell.execDetached([Quickshell.shellPath("lib/drop.sh"), "show", entry.file]);
+            Run.app([Quickshell.shellPath("lib/drop.sh"), "show", entry.file]);
     }
     function copyPath(entry) {
         if (entry?.file)

@@ -78,6 +78,6 @@ Singleton {
         const term = String(HyprConfig.getRoot(["apps", "terminal"], "kitty")).split(" ").filter(s => s && s !== "-1");
         const script = 'sudo "$1" go || { echo; printf "Press Enter to close. "; read -r _; }';
         const run = ["sh", "-c", script, "sh", root.script];
-        Quickshell.execDetached(term[0] === "kitty" ? term.concat(["--title", "SomeShell: Android"], run) : term.concat(["-e"], run));
+        Run.app(term[0] === "kitty" ? term.concat(["--title", "SomeShell: Android"], run) : term.concat(["-e"], run));
     }
 }
