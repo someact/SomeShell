@@ -41,7 +41,17 @@ Singleton {
 
     Process {
         id: proc
-        onExited: Ui.showAlert("Recording saved", root.file.replace(Paths.home, "~"), "Record", "screen_record")
+        property string last: ""
+        stderr: SplitParser {
+            onRead: line => { if (line.trim()) proc.last = line.trim(); }
+        }
+        onStarted: last = ""
+        onExited: code => {
+            if (code === 0)
+                Ui.showAlert("Recording saved", root.file.replace(Paths.home, "~"), "Record", "screen_record");
+            else
+                Ui.showAlert("Recording failed", code === 127 ? "wf-recorder is not installed" : last, "Record", "error");
+        }
     }
     Timer {
         running: root.recording

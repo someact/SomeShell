@@ -281,14 +281,14 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 
 2. Everyday bugs
 - [ ] Night light stays on when turned off during its schedule (T)
-- [ ] Super+K and the screen recording keys still say "Comes in step 8"; record a region: "not available yet" (R)
+- [x] Super+K and the screen recording keys still say "Comes in step 8"; record a region: "not available yet" (R). Done 2026-12-23
 - [ ] The Wi-Fi password field is emptied when a network's signal changes (T)
 - [ ] Rename and delete on a preset card cannot be clicked (T)
 - [ ] Capture picker: shows an old picture (T); a tapped window is not taken, no cancel or whole-screen button for a finger (R)
 - [ ] Calendar: an alarm's text and length replace the event's; a cancelled repeat still shows (T)
 - [ ] Search math: `floor(1.9)^2`, big and tiny results, copying a negative result (T)
 - [ ] Quick Share: the helper stays off after a crash, cancelling a receive does nothing, a withdrawn offer stays (R)
-- [ ] "Recording saved" also when it failed (R)
+- [x] "Recording saved" also when it failed (R). Done 2026-12-23: a failure shows the recorder's last line; tested with a killed recorder
 - [ ] The separate dock hides while a window is maximized (R)
 - [ ] The power key does not lock on the press after a wake by mouse or key (R)
 - [x] The bottom touch strip takes mouse clicks on the lowest 20 px: only in touch mode (R). Done 2026-12-23: off once a mouse has moved, back with the next finger; tested with a virtual mouse and `vtouch.py`

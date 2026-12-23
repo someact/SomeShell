@@ -33,7 +33,7 @@ Scope {
         micMute: () => { Audio.toggleMic(); Ui.showLevel("mic"); },
         overview: () => Ui.toggleOverview(),
         keys: () => later("Keybind list", 7),
-        osk: () => later("On-screen keyboard", 8),
+        osk: () => Ui.toggleOsk(),
         overlay: () => later("Game overlay", 8),
         wallpaper: () => Ui.openPage("search", false, "/wall "),
         wallpaperRandom: () => Wallpapers.random(),
@@ -42,9 +42,9 @@ Scope {
         lens: () => Capture.start("lens"),
         ocr: () => Capture.start("text"),
         translate: () => Capture.start("translate"),
-        recordRegion: () => later("Recording", 8),
-        recordScreen: () => later("Recording", 8),
-        recordScreenSound: () => later("Recording", 8)
+        recordRegion: () => Ui.showAlert("Record a region", "Not available yet. Ctrl+Alt+R records the screen", "Record", "screen_record"),
+        recordScreen: () => root.record(false),
+        recordScreenSound: () => root.record(true)
     })
 
     Variants {
@@ -61,6 +61,13 @@ Scope {
             // The Super tap is a release bind, which only sends "released"
             onReleased: if (modelData === "island" && Date.now() - pressedAt > 400) root.actions[modelData]()
         }
+    }
+
+    // Starts a recording, or stops the one that runs; the open island would
+    // be in the picture
+    function record(sound) {
+        Ui.close();
+        Recorder.toggle(sound);
     }
 
     // Steps land on whole multiples (37% + 5% → 40%), so the number stays round
