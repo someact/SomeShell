@@ -40,7 +40,8 @@ Item {
             if (usable(options[i]))
                 break;
         }
-        if (i >= 0 && i !== current)
+        // None that way that can be chosen: stay
+        if (i >= 0 && i !== current && usable(options[i]))
             picked(valueOf(options[i]));
     }
 

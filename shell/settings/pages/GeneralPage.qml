@@ -200,7 +200,7 @@ Flickable {
         width: chipRow.implicitWidth + 24
         height: 38
         radius: 12
-        color: chipMouse.containsMouse ? root.c.raised : "transparent"
+        color: chipHover.hovered ? root.c.raised : "transparent"
         border.width: 1
         border.color: root.c.line
 
@@ -210,7 +210,7 @@ Flickable {
             spacing: 6
             Txt {
                 anchors.verticalCenter: parent.verticalCenter
-                text: chipMouse.containsMouse ? root.layoutName(chip.code) : chip.code.toUpperCase()
+                text: chipHover.hovered ? root.layoutName(chip.code) : chip.code.toUpperCase()
                 face: Theme.font.medium
                 color: root.c.fg
             }
@@ -230,11 +230,7 @@ Flickable {
                 }
             }
         }
-        MouseArea {
-            id: chipMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.NoButton
-        }
+        // A handler: an area on top would keep the hover from the cross
+        HoverHandler { id: chipHover }
     }
 }

@@ -138,7 +138,7 @@ Singleton {
         command: ["sh", "-c",
             "if ls /sys/class/backlight/* >/dev/null 2>&1; then echo \"backlight|Display|$(brightnessctl -m | cut -d, -f4 | tr -d %)\"; fi; "
             + "command -v ddcutil >/dev/null || exit 0; "
-            + "ddcutil detect --brief 2>/dev/null | awk '/I2C bus:/{split($3,a,\"-\"); bus=a[2]} /DRM connector:/{sub(/^card[0-9]+-/,\"\",$3); con=$3} /Monitor:/{print bus\"|\"con}' | { while IFS='|' read -r bus con; do "
+            + "ddcutil detect --brief 2>/dev/null | awk '/^[^ \t]/{bus=con=\"\"; ok=/^Display/} /I2C bus:/{split($3,a,\"-\"); bus=a[2]} /DRM connector:/{sub(/^card[0-9]+-/,\"\",$3); con=$3} /Monitor:/ && ok{print bus\"|\"con}' | { while IFS='|' read -r bus con; do "
             + "{ v=$(ddcutil --bus $bus getvcp 10 --brief 2>/dev/null | awk '{print $4}'); [ -n \"$v\" ] && echo \"ddc|$con|$v|$bus\"; } & done; wait; }"]
         stdout: StdioCollector {
             onStreamFinished: {
