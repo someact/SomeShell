@@ -72,6 +72,10 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
                 height: 14
+                Beat {
+                    id: meter
+                    running: root.media && !root.large && root.visible
+                }
                 Repeater {
                     model: 3
                     Rectangle {
@@ -80,13 +84,7 @@ Item {
                         width: 3
                         radius: 1
                         color: Theme.ink.accent
-                        height: 5
-                        SequentialAnimation on height {
-                            running: root.media && !root.large
-                            loops: Animation.Infinite
-                            NumberAnimation { to: 14; duration: 380 + index * 90; easing.type: Easing.InOutSine }
-                            NumberAnimation { to: 4; duration: 380 + index * 90; easing.type: Easing.InOutSine }
-                        }
+                        height: 4 + 10 * meter.wave(760 + index * 180)
                     }
                 }
             }
@@ -144,11 +142,10 @@ Item {
                 height: 8
                 radius: 4
                 color: "#ff5a4e"
-                SequentialAnimation on opacity {
-                    running: root.rec
-                    loops: Animation.Infinite
-                    NumberAnimation { to: 0.25; duration: 600 }
-                    NumberAnimation { to: 1; duration: 600 }
+                opacity: 1 - 0.75 * blink.wave(1200)
+                Beat {
+                    id: blink
+                    running: root.rec && root.visible
                 }
             }
             Digits {
