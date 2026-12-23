@@ -287,7 +287,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 - [x] Capture picker: shows an old picture (T); a tapped window is not taken, no cancel or whole-screen button for a finger (R). Done 2026-12-23: a tapped window is taken, Whole screen and Cancel buttons with a touch screen, the magnifier above the finger
 - [x] Calendar: an alarm's text and length replace the event's; a cancelled repeat still shows (T). Done 2026-12-23
 - [x] Search math: `floor(1.9)^2`, big and tiny results, copying a negative result (T). Done 2026-12-23
-- [ ] Quick Share: the helper stays off after a crash, cancelling a receive does nothing, a withdrawn offer stays (R)
+- [x] Quick Share: the helper stays off after a crash, cancelling a receive does nothing, a withdrawn offer stays (R). Done 2026-12-23: tested with a stand-in helper that crashes, and two private copies of the real one (offer called off, receive cancelled, sender gone); not with a phone. Run `./install.sh builds` on the other machines
 - [x] "Recording saved" also when it failed (R). Done 2026-12-23: a failure shows the recorder's last line; tested with a killed recorder
 - [x] The separate dock hides while a window is maximized (R). Done 2026-12-23
 - [x] The power key does not lock on the press after a wake by mouse or key (R). Done 2026-12-23, and the other way round: after the idle timer turned the screens off, the key only wakes them (`screens_going_off()` in `hypr/lib/util.lua`; a running hypridle has it from the next login)
@@ -306,6 +306,7 @@ Read by Claude and seven `agy` reviewers; every task below was checked in the co
 - [ ] Edit mode: Esc, Ctrl+Z and Delete after a field had the keyboard; tabs too wide for the tablet; Undo keeps the wrong preset name; the panel jumps to the other monitor; the card ignores the wallpaper's fit (R)
 - [ ] Peek does not shrink back (T), a disabled tile's arrow opens its page (T), right click on a tile without a page acts as a click (T), the alert's line does not start again (R)
 - [ ] Displays: 10-bit does not go back to 8-bit; the mirror row hides (R)
+- [ ] Quick Share: a stopped receive leaves its cut-off file in Downloads, and a file whose name exists is saved as `1_name` while the alert opens the old one (T): `rqs_lib` reports only the plain name, so never delete by it
 - [ ] "No text found" when Translate has no connection (R); a wallpaper project without a preview is unsupported (T); names with # ? % (R)
 - [ ] Scripts: Ctrl+Super+R runs `qs kill` first, `sddm/install.sh` with a broken palette, `android/install.sh --remove` leaves SDDM's button, `lockinfo.sh` markup, terminal and KDE color hooks (R)
 - [ ] Browser extension: one more `pageshow` listener per page hide (R)

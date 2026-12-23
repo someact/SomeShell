@@ -23,8 +23,8 @@ pub struct Quick {
     messages: broadcast::Sender<ChannelMessage>,
     // Our offer numbers → rqs transfer ids
     ids: Mutex<HashMap<u32, String>>,
-    // The outbound transfer running now (to cancel it)
-    current: Mutex<Option<String>>,
+    // The transfers running now by direction (to cancel one)
+    current: Mutex<HashMap<&'static str, String>>,
     scanning: Mutex<bool>,
     // The Quick Share broadcast while looking for phones (dropping it stops it)
     advert: Mutex<Option<bluer::adv::AdvertisementHandle>>,
@@ -75,7 +75,7 @@ impl Quick {
             send,
             messages,
             ids: Mutex::new(HashMap::new()),
-            current: Mutex::new(None),
+            current: Mutex::new(HashMap::new()),
             scanning: Mutex::new(false),
             advert: Mutex::new(None),
         }))
@@ -120,11 +120,14 @@ impl Quick {
                     emit(json!({"ev": "waiting", "via": "quick", "dir": "send", "name": name, "pin": pin}));
                 }
                 State::ReceivingFiles | State::SendingFiles => {
+                    if inbound && !repeat {
+                        self.current.lock().await.insert("receive", m.id.clone());
+                    }
                     emit(json!({"ev": "progress", "via": "quick", "dir": dir, "name": name, "size": size, "done": done, "index": 0, "count": 1, "peer": peer}));
                 }
                 State::Finished if !repeat => {
                     seen.remove(&m.id);
-                    *self.current.lock().await = None;
+                    self.over(&m.id).await;
                     let meta = m.meta.clone().unwrap_or_default();
                     if inbound {
                         if let Some(text) = meta.text_payload.clone() {
@@ -148,7 +151,7 @@ impl Quick {
                 }
                 State::Rejected if !repeat => {
                     seen.remove(&m.id);
-                    *self.current.lock().await = None;
+                    self.over(&m.id).await;
                     if inbound {
                         emit(json!({"ev": "declined", "via": "quick", "name": name}));
                     } else {
@@ -157,26 +160,38 @@ impl Quick {
                 }
                 State::Cancelled if !repeat => {
                     seen.remove(&m.id);
-                    *self.current.lock().await = None;
+                    // (called off before an answer: only the offer goes)
+                    if self.over(&m.id).await {
+                        continue;
+                    }
                     emit(json!({"ev": "cancelled", "via": "quick", "dir": dir, "sent": 0, "count": 1, "peer": peer}));
                 }
                 State::Disconnected if !repeat => {
                     seen.remove(&m.id);
-                    *self.current.lock().await = None;
+                    let running = self.current.lock().await.values().any(|v| *v == m.id);
+                    let unanswered = self.over(&m.id).await;
                     // A dropped request before anything was asked is noise
-                    if done > 0 || !inbound {
+                    // (this message has no byte count, so `done` can be 0)
+                    if !unanswered && (running || done > 0 || !inbound) {
                         emit(json!({"ev": "error", "via": "quick", "dir": dir, "message": "The connection was lost", "peer": peer}));
-                    }
-                    // An offer that went away unanswered
-                    let gone: Vec<u32> = self.ids.lock().await.iter().filter(|(_, v)| **v == m.id).map(|(k, _)| *k).collect();
-                    for id in gone {
-                        self.ids.lock().await.remove(&id);
-                        emit(json!({"ev": "declined", "id": id}));
                     }
                 }
                 _ => {}
             }
         }
+    }
+
+    /// A transfer is over: nothing to cancel, and an offer that went away
+    /// unanswered (the phone called it off) is taken back. True when it was one
+    async fn over(&self, rid: &str) -> bool {
+        self.current.lock().await.retain(|_, v| v != rid);
+        let mut ids = self.ids.lock().await;
+        let gone: Vec<u32> = ids.iter().filter(|(_, v)| *v == rid).map(|(k, _)| *k).collect();
+        for id in &gone {
+            ids.remove(id);
+            emit(json!({"ev": "declined", "id": id}));
+        }
+        !gone.is_empty()
     }
 
     /// Receiving: visible on the network (on) or not (off). Looking for
@@ -229,7 +244,7 @@ impl Quick {
     }
 
     pub async fn send(&self, id: String, name: String, addr: String, files: Vec<String>) {
-        *self.current.lock().await = Some(id.clone());
+        self.current.lock().await.insert("send", id.clone());
         let count = files.len();
         emit(json!({"ev": "progress", "via": "quick", "dir": "send", "name": files.first().and_then(|f| f.rsplit('/').next()).unwrap_or(""), "size": 0, "done": 0, "index": 0, "count": count, "peer": name}));
         if let Err(e) = self.send.send(SendInfo { id, name: name.clone(), addr, ob: OutboundPayload::Files(files) }).await {
@@ -238,8 +253,8 @@ impl Quick {
     }
 
     /// Stops the transfer running now; false when there is none
-    pub async fn cancel(&self) -> bool {
-        let Some(id) = self.current.lock().await.take() else { return false };
+    pub async fn cancel(&self, dir: &str) -> bool {
+        let Some(id) = self.current.lock().await.remove(dir) else { return false };
         let _ = self.messages.send(ChannelMessage {
             id,
             direction: ChannelDirection::FrontToLib,

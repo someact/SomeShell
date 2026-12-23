@@ -158,8 +158,9 @@ Singleton {
     function setVisible(on) {
         visibleUsers = Math.max(0, visibleUsers + (on ? 1 : -1));
     }
-    function cancel() {
-        write({ cmd: "cancel" });
+    // Stops the transfer running in one direction
+    function cancel(dir) {
+        write({ cmd: "cancel", dir: dir });
     }
     function write(cmd) {
         if (helperProc.running)
@@ -184,10 +185,30 @@ Singleton {
         }
     }
 
+    // The helper runs while it is wanted. One that ends by itself starts
+    // again: after 2 s, then longer each time (up to a minute); a run of a
+    // minute counts as fine again
+    readonly property bool wanted: adapter && installed
+    property int crashes: 0
+    onWantedChanged: {
+        crashes = 0;
+        again.stop();
+        helperProc.running = wanted;
+    }
+    Timer {
+        id: again
+        interval: Math.min(60000, 2000 * Math.pow(2, Math.max(0, root.crashes - 1)))
+        onTriggered: helperProc.running = root.wanted
+    }
+    Timer {
+        interval: 60000
+        running: root.ready && root.crashes > 0
+        onTriggered: root.crashes = 0
+    }
+
     // Received files go to share.folder, else the Downloads folder
     Process {
         id: helperProc
-        running: root.adapter && root.installed
         stdinEnabled: true
         command: ["sh", "-c", "exec \"$0\" \"${1:-$(xdg-user-dir DOWNLOAD 2>/dev/null || echo \"$HOME/Downloads\")}\"", root.helper, Config.share.folder]
         stdout: SplitParser {
@@ -203,6 +224,20 @@ Singleton {
         }
         onRunningChanged: if (!running) {
             root.ready = false;
+            root.quick = false;
+            // What it was doing is gone with it
+            root.offers = [];
+            root.pairs = [];
+            root.nearby = [];
+            if (root.sendJob || root.receiveJob)
+                Ui.showAlert("Sharing stopped", "Quick Share ended and starts again", "Quick Share", "error");
+            root.endJob("send");
+            root.endJob("receive");
+            root.sending = null;
+            if (root.wanted) {
+                root.crashes++;
+                again.restart();
+            }
         }
     }
 
@@ -226,7 +261,7 @@ Singleton {
         case "waiting":
             // The phone is asked; the same PIN shows on it
             if (!sendJob)
-                sendJob = Jobs.add("send", "share", e.name, () => root.cancel());
+                sendJob = Jobs.add("send", "share", e.name, () => root.cancel("send"));
             Jobs.update(sendJob, { title: e.name + (e.pin ? "  ·  PIN " + e.pin : ""), progress: -1, peer: "waiting for the phone" });
             break;
         case "text":
@@ -262,12 +297,12 @@ Singleton {
             const icon = e.via === "quick" ? "share" : "bluetooth";
             if (e.dir === "send") {
                 if (!sendJob)
-                    sendJob = Jobs.add("send", icon, title, () => root.cancel());
+                    sendJob = Jobs.add("send", icon, title, () => root.cancel("send"));
                 Jobs.update(sendJob, { title: title, peer: e.peer });
                 Jobs.progress(sendJob, p);
             } else {
                 if (!receiveJob)
-                    receiveJob = Jobs.add("receive", icon, title, () => root.cancel());
+                    receiveJob = Jobs.add("receive", icon, title, () => root.cancel("receive"));
                 Jobs.update(receiveJob, { title: title, peer: e.peer });
                 Jobs.progress(receiveJob, p);
             }

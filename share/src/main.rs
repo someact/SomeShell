@@ -9,7 +9,7 @@
 //!   commands
 //!     {"cmd":"devices"}                                  paired devices
 //!     {"cmd":"send","device":"AA:BB:…","files":["/path",…]}
-//!     {"cmd":"cancel"}                                   stops the transfer running now
+//!     {"cmd":"cancel","dir":"receive"}                   stops the transfer running now ("send" or "receive")
 //!     {"cmd":"accept","id":1} / {"cmd":"decline","id":1} answers an offer or a pairing
 //!     {"cmd":"visible","on":true}                       visible and pairable (the Bluetooth page is open)
 //!     {"cmd":"scan","on":true}                          look for Quick Share phones on the network
@@ -211,8 +211,9 @@ pub(crate) struct Shared {
     folder: PathBuf,
     offers: Mutex<HashMap<u32, oneshot::Sender<bool>>>,
     pub(crate) next: AtomicU32,
-    // The transfer running now (to cancel it), and whether a send was stopped
-    current: Mutex<Option<String>>,
+    // The transfers running now by direction (to cancel one), and whether a
+    // send was stopped
+    current: Mutex<HashMap<&'static str, String>>,
     stop: std::sync::atomic::AtomicBool,
 }
 
@@ -253,16 +254,21 @@ impl Agent {
         let tpath = transfer.as_str().to_string();
         let file = path.to_string_lossy().to_string();
         tokio::spawn(async move {
-            *shared.current.lock().await = Some(tpath.clone());
+            shared.current.lock().await.insert("receive", tpath.clone());
             let n = shown.clone();
             let p = peer.clone();
             let result = follow(&shared.session, &tpath, |done| {
                 emit(json!({"ev": "progress", "dir": "receive", "name": n, "size": size, "done": done, "index": 0, "count": 1, "peer": p}));
             })
             .await;
-            *shared.current.lock().await = None;
+            // (gone already when it was cancelled here)
+            let stopped = shared.current.lock().await.remove("receive").is_none();
             match result {
                 Ok(()) => emit(json!({"ev": "done", "dir": "receive", "name": shown, "path": file, "peer": peer})),
+                Err(_) if stopped => {
+                    let _ = std::fs::remove_file(&file);
+                    emit(json!({"ev": "cancelled", "dir": "receive", "sent": 0, "count": 1, "peer": peer}));
+                }
                 Err(m) => emit(json!({"ev": "error", "dir": "receive", "message": m, "name": shown})),
             }
         });
@@ -455,13 +461,13 @@ async fn send(sh: Arc<Shared>, device: String, files: Vec<String>) {
                 break;
             }
         };
-        *sh.current.lock().await = Some(transfer.clone());
+        sh.current.lock().await.insert("send", transfer.clone());
         let (n, p) = (name.clone(), peer.clone());
         let result = follow(&sh.session, &transfer, |done| {
             emit(json!({"ev": "progress", "dir": "send", "name": n, "size": size, "done": done, "index": index, "count": count, "peer": p}));
         })
         .await;
-        *sh.current.lock().await = None;
+        sh.current.lock().await.remove("send");
         match result {
             Ok(()) => {
                 sent += 1;
@@ -491,9 +497,11 @@ fn short(e: &zbus::Error) -> String {
     }
 }
 
-async fn cancel(sh: &Shared) {
-    sh.stop.store(true, Ordering::SeqCst);
-    let current = sh.current.lock().await.clone();
+async fn cancel(sh: &Shared, dir: &str) {
+    if dir == "send" {
+        sh.stop.store(true, Ordering::SeqCst);
+    }
+    let current = sh.current.lock().await.remove(dir);
     if let Some(t) = current {
         if let Ok(p) = Proxy::new(&sh.session, OBEX, t, TRANSFER).await {
             let _: zbus::Result<()> = p.call("Cancel", &()).await;
@@ -520,7 +528,7 @@ async fn main() {
         folder: folder.clone(),
         offers: Mutex::new(HashMap::new()),
         next: AtomicU32::new(1),
-        current: Mutex::new(None),
+        current: Mutex::new(HashMap::new()),
         stop: std::sync::atomic::AtomicBool::new(false),
     });
 
@@ -590,12 +598,13 @@ async fn main() {
                 tokio::spawn(send(shared.clone(), device, files));
             }
             "cancel" => {
+                let dir = cmd["dir"].as_str().unwrap_or("send");
                 let quick_stopped = match &quick {
-                    Some(q) => q.cancel().await,
+                    Some(q) => q.cancel(dir).await,
                     None => false,
                 };
                 if !quick_stopped {
-                    cancel(&shared).await;
+                    cancel(&shared, dir).await;
                 }
             }
             "receive" => {

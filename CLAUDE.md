@@ -51,6 +51,12 @@ SomeShell Reimagined (`../SomeShell-Reimagined`) is a fork; its `scripts/switch.
 - Live reload is not reliable for judging a change: after several edits it keeps running old code (seen 2026-11-02: a fixed bug stayed until a restart). Restart the shell before a screenshot that has to prove a fix.
 - Keyboard in the open island (`Open.qml`): anything clickable on a page sets `kbNav` and `kbClick()` (optional `kbAlt()` for Shift+Enter, `kbHold(bool)`, `kbStep(d)` for Left/Right, `kbLeaf`, `kbField`) and holds a `KeyRing`; `Tap`, `Chip`, `ListRow`, `Tile`, `BarSlider` and `Field` already do. A bare `MouseArea` on a page is invisible to the keyboard.
 - Island pages are loaded by URL, so a type in a folder under `island/pages/` (or next to a page) is "not a type" there: put a shared type in `components/` (`ControlTile`). The page's own sub-pages load by `source`.
+- `Tap` takes every click over what it holds: a button on a card goes beside the card's `Tap` (`edit/tabs/PresetsTab.qml`), and its hover is a `HoverHandler` on their parent.
+- A `Repeater` over a JS array makes every row anew when the array changes (a field being typed in is emptied): use `ScriptModel { values: … }` where rows hold state.
+- `forceActiveFocus()` on a `FocusScope` hands the focus back to the field inside it: set the field's `focus = false` first (`Open.qml`).
+- `Image` keeps the last picture of a file name: `cache: false` when the file is written again (the capture picker).
+- Fullscreen: `Ui.fullscreenOn(workspace)`; Hyprland's `hasFullscreen` is also true for a maximized window.
+- `Touch.hasMouse` ignores uinput mice, so with `ydotool` alone the bottom touch strip still covers the lowest 20 px (reveal the dock with a short `vtouch.py` swipe). The Pad's monitor can sit at a layout offset (y 180 on 2026-12-23): Hyprland's cursor positions include it, the shell's do not.
 - Qt's JavaScript has no `Array.prototype.flatMap`; build arrays with a loop. A property named `top`, `bottom`, `left`, `right` etc. on an Item clashes with its anchor lines ("Cannot override FINAL property").
 - After many live reloads, `qs kill` can segfault in a Wayland destructor, and Quickshell's crash handler relaunches the shell as `quickshell` (a second copy draws over the first). `hypr/scripts/shell.sh` now stops every copy (with its child processes, which otherwise live on under systemd, and leftover crash reporters) before it starts, so always restart through it.
 
@@ -81,6 +87,7 @@ SomeShell Reimagined (`../SomeShell-Reimagined`) is a fork; its `scripts/switch.
 - Rules take flat effect fields (`hl.window_rule({ match = {...}, no_blur = true })`); unknown fields are errors.
 - Springs: `hl.curve(name, { type = "spring", mass, stiffness, dampening })`, used as `spring = name`.
 - `--verify-config` runs `config.reloaded` handlers; an `hl.dispatch` there segfaults it (exit 139). A reload resets Lua state without an event, so the shell rereads state on `configreloaded`.
+- Whoever turns the screens off calls `screens_going_off()` first (`hypr/lib/util.lua`): a key wakes them before its bind runs, so the power key cannot tell from `dpms_status`.
 - `hyprctl eval '<lua>'` runs code; `hyprctl repl 'return <expr>'` reads globals.
 - `hl.monitor` only changes what it names: a monitor that was off stays off without `disabled = false`, and an old mirror stays without `mirror = ""`. `mirrorOf` in `hyprctl monitors` is the mirrored monitor's id, not its name. Undoing a mirror drops and adds the monitor (monitorremoved/added events).
 

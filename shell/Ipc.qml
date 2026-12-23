@@ -293,7 +293,7 @@ Scope {
             Share.sendTo(Share.targets.find(t => t.name === device || t.id === device) ?? null);
         }
         function pick(paths: string): void { Share.offer(paths.trim().split(/\s+/), ""); }
-        function cancel(): void { Share.cancel(); }
+        function cancel(): void { Share.cancel("send"); Share.cancel("receive"); }
         function page(view: string): void { Share.openPage(view || undefined); }
         function receive(on: bool): void { Config.share.receive = on; }
         function accept(): void { if (Share.offers.length) Share.answer(Share.offers[0].id, true); }
