@@ -59,6 +59,9 @@ PanelWindow {
         : hovered
 
     function take(b) {
+        // A monitor plugged in since the freeze has no picture
+        if (!mon)
+            return Capture.cancel();
         // A window can reach past the monitor's edge
         const x = Math.max(0, b.x), y = Math.max(0, b.y);
         Capture.finish(mon.name, { x: x, y: y, w: Math.min(b.x + b.w, width) - x, h: Math.min(b.y + b.h, height) - y });

@@ -35,7 +35,12 @@ Singleton {
         startedAt = Date.now();
         seconds = 0;
     }
+    // Once: a second SIGINT while it finishes the file would cut it off
+    property bool stopping: false
     function stop() {
+        if (stopping)
+            return;
+        stopping = true;
         proc.signal(2); // SIGINT: wf-recorder finishes the file
     }
 
@@ -45,7 +50,10 @@ Singleton {
         stderr: SplitParser {
             onRead: line => { if (line.trim()) proc.last = line.trim(); }
         }
-        onStarted: last = ""
+        onStarted: {
+            last = "";
+            root.stopping = false;
+        }
         onExited: code => {
             if (code === 0)
                 Ui.showAlert("Recording saved", root.file.replace(Paths.home, "~"), "Record", "screen_record");
