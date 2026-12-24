@@ -290,6 +290,7 @@ step_builds() {
     fi
     grep -qs 'ID_INPUT_TOUCHSCREEN=1' <(for d in /sys/class/input/event*; do udevadm info -q property -p "$d"; done 2>/dev/null) \
         && build "touch screen gestures" someshell-touch touch touch/install.sh
+    build "game overlay's text reader (Translate)" someshell-watch watch watch/install.sh
     ((BLUETOOTH)) && build "Quick Share" someshell-share share share/install.sh
     if has zen-browser || has firefox; then
         local before=$REBUILT

@@ -9,6 +9,7 @@ hypr/hyprland/shellOverrides/
 browser/host/target/
 share/target/
 touch/target/
+watch/target/
 browser/*.xpi
 
 # Wallpaper engine build

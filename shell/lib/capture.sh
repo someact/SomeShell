@@ -18,6 +18,9 @@
 #       Reads the text and translates it (Thai <-> English); prints JSON.
 #   capture.sh translate-text <text>
 #       Translates text as given (Thai <-> English); prints the same JSON.
+#   capture.sh translate-quiet <text> [language]
+#       The same without copying it (the game overlay), into the given language
+#       (none or "auto": Thai <-> English).
 #   capture.sh lens <picture> <x> <y> <w> <h>
 #       Uploads the box to Google Lens; prints the results address.
 #   capture.sh color <picture> <x> <y>
@@ -91,19 +94,21 @@ read_text() {
 # Google Translate's free endpoint: Thai to English, anything else to Thai.
 # Prints {from, to, text, translation}; copies the translation. No answer:
 # prints {"error":true} (nothing at all means there was no text).
+# translate <text> [quiet] [language]
 translate() {
-    local text=$1 thai latin to answer result
+    local text=$1 quiet=${2:-} thai latin to answer result
     # Thai when Thai letters are at least 30% of all letters (a few English
     # letters misread as Thai must not flip it)
     thai=$(printf '%s' "$text" | grep -oP '\p{Thai}' | wc -l)
     latin=$(printf '%s' "$text" | grep -oP '[A-Za-z]' | wc -l)
     to=th
     (( thai * 10 >= (thai + latin) * 3 && thai > 0 )) && to=en
+    case ${3:-auto} in auto | "") ;; *) to=$3 ;; esac
     answer=$(curl -sS --max-time 8 -G "https://clients5.google.com/translate_a/t" \
         --data-urlencode "client=dict-chrome-ex" --data-urlencode "sl=auto" \
         --data-urlencode "tl=$to" --data-urlencode "q=$text") || { echo '{"error":true}'; return 0; }
     result=$(jq -c --arg text "$text" --arg to "$to" '{from: (.[0][1] // "auto"), to: $to, text: $text, translation: .[0][0]}' <<<"$answer" 2>/dev/null) || { echo '{"error":true}'; return 0; }
-    jq -j .translation <<<"$result" | wl-copy
+    [ "$quiet" = quiet ] || jq -j .translation <<<"$result" | wl-copy
     printf '%s\n' "$result"
 }
 
@@ -173,6 +178,10 @@ translate-text)
     [ -n "${2:-}" ] || exit 0
     translate "$2"
     ;;
+translate-quiet)
+    [ -n "${2:-}" ] || exit 0
+    translate "$2" quiet "${3:-auto}"
+    ;;
 lens)
     # Upload the box to Google Lens; prints the results page's address
     src=$2 x=$3 y=$4 w=$5 h=$6
@@ -197,7 +206,7 @@ clean)
     rm -rf "$dir"
     ;;
 *)
-    echo "usage: capture.sh freeze | shot|text|translate|lens <picture> <x> <y> <w> <h> | color <picture> <x> <y> | screen <monitor> [cursor] | clean" >&2
+    echo "usage: capture.sh freeze | shot|text|translate|lens <picture> <x> <y> <w> <h> | translate-text <text> | translate-quiet <text> [language] | color <picture> <x> <y> | screen <monitor> [cursor] | clean" >&2
     exit 2
     ;;
 esac

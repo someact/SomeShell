@@ -331,9 +331,22 @@ Decision in `SomeShell.md` section 7. `install.sh` in the repo's root.
 - [ ] Later (user, 2026-12-22: "note it, not doing yet"): Arch Linux ARM (the tablet): `git pull`, `./install.sh --check`, then a run. All package names exist there (checked against its repositories; Bibata only in the AUR, as on plain Arch)
 - [ ] A real fresh machine or VM, up to the first login (user)
 
+## Game overlay (2026-12-24)
+Decision in `SomeShell.md` ("Game overlay"). Super+G; `gameoverlay/`, `services/GameOverlay.qml`, `watch/`.
+- [x] The window (only on a monitor where a panel shows), the edit view (drag, chips, options, quick actions), Lyrics, Performance, Clock with the played time, Timer, Crosshair. Tested on the PC over a fullscreen video, dark and light: Esc, Super+G, a dragged panel keeps its place, nothing mapped once no panel shows
+- [x] Translate: `someshell-watch` reads subtitles over a moving picture (white with an outline) and dark text on a light box; the box drawn by hand, the line in Thai beside it. About 8 to 12 % of one core while lines keep coming, no text in the picture costs nearly nothing
+  - [ ] A line over a very busy picture can miss a word (a second look after 0.9 s mends most)
+  - [ ] Japanese, Korean, Chinese: needs `tesseract-data-jpn` and so on; not tried
+- [ ] With real games on the PC (user): Proton and Minecraft, the mouse after closing the edit view, what a panel costs in frames
+- [ ] On the tablet (user)
+
+## Settings pages (2026-12-24)
+- [x] Night light (hours, or sunset to sunrise near a city from the system's time zone table, warmth shown while dragging), Apps (what opens what, the app keys, start with the session, a way to the dock), Sharing (Quick Share, its folder, Bluetooth), About (the machine, versions, restart, log, config check). App keys look their command up when pressed, so a change needs no reload
+  - [ ] Changing the machine's name (needs root), a search over all settings
+
 ## Later steps
 - Step 7: lock screen, dock, settings window, installer (the overview moved up)
-- Step 8: GIFs, WARP, capture tools, game overlay, on-screen keyboard
+- Step 8: GIFs, WARP, capture tools, game overlay (done), on-screen keyboard
 
 ## Where each part can be built
 The tablet (one screen, battery, Wi-Fi, backlight, ARM, 8 GB) and the PC (two monitors, DDC, NVIDIA, Ethernet, games, pen) test different things. Build on either; check the "PC" or "tablet" parts on that machine before ticking.

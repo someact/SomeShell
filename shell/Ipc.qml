@@ -252,6 +252,32 @@ Scope {
     }
 
     IpcHandler {
+        target: "gameoverlay"
+
+        // The edit view (Super+G)
+        function open(): void { GameOverlay.open(); }
+        function close(): void { GameOverlay.close(); }
+        // Draw Translate's box (in the edit view)
+        function choose(): void { GameOverlay.open(); GameOverlay.choosing = true; }
+        // lyrics, translate, stats, clock, timer, crosshair
+        function panel(kind: string, on: bool): void { GameOverlay.set(kind, { on: on }); }
+        // One option of a panel, its value as JSON: gameoverlay option stats size 2
+        function option(kind: string, name: string, value: string): void {
+            const to = {};
+            to[name] = JSON.parse(value);
+            GameOverlay.set(kind, to);
+        }
+        // Translate's box, in a monitor's own logical pixels
+        function area(monitor: string, x: real, y: real, w: real, h: real): bool { return GameOverlay.setArea(monitor, Qt.rect(x, y, w, h)); }
+        function state(): string {
+            const out = { editing: GameOverlay.editing, monitor: GameOverlay.monitor, inGame: GameOverlay.inGame, played: GameOverlay.played, pid: GameOverlay.gamePid, shown: {}, watching: GameOverlay.watchKey, text: GameOverlay.text, translation: GameOverlay.translation, area: GameOverlay.areaRect };
+            for (const s of Quickshell.screens)
+                out.shown[s.name] = GameOverlay.shownOn(s.name);
+            return JSON.stringify(out);
+        }
+    }
+
+    IpcHandler {
         target: "media"
 
         // The active player and the browser tabs the extension reported

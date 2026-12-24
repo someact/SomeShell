@@ -11,6 +11,7 @@ import "overview"
 import "lock"
 import "settings"
 import "osk"
+import "gameoverlay"
 import qs.core
 import qs.services
 
@@ -91,6 +92,14 @@ ShellRoot {
     LazyLoader {
         active: Ui.overview
         Overview {}
+    }
+
+    // The game overlay: only on a monitor where a panel has something to
+    // show, or the edit view is open (any layer there ends direct scanout)
+    Variants {
+        model: Quickshell.screens.filter(s => GameOverlay.shownOn(s.name).length > 0
+            || (GameOverlay.editing && s.name === GameOverlay.monitor))
+        GameOverlayWindow {}
     }
 
     // The capture picker, only while picking

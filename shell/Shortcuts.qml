@@ -34,7 +34,7 @@ Scope {
         overview: () => Ui.toggleOverview(),
         keys: () => later("Keybind list", 7),
         osk: () => Ui.toggleOsk(),
-        overlay: () => later("Game overlay", 8),
+        overlay: () => GameOverlay.editing ? GameOverlay.close() : GameOverlay.open(),
         wallpaper: () => Ui.openPage("search", false, "/wall "),
         wallpaperRandom: () => Wallpapers.random(),
         screenshot: () => Capture.start("shot"),
