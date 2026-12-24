@@ -141,7 +141,13 @@ Pages in the open island, tabs along the top, switched with Tab or arrows, numbe
 - `/` for commands: `/gif`, `/emoji`, `/wall` quick wallpaper change, `/preset` switch preset, `/edit` edit desktop, `/settings`.
 - Results as a clean list with big type for the top match.
 
-**Clipboard (Super+V only, no tab)**
+**Clipboard, Emoji, GIFs (no tabs, side by side)**
+  > [!check] Decided (user, 2026-12-24: "improve emoji page to more categories and can navigate via clipboard too"; the details are Claude's)
+  > - Emoji and GIFs are island pages of their own beside the clipboard. Three chips at the right of the title go between them, also Ctrl+Tab and Ctrl+Shift+Tab. Super+V, Super+. and `/gif` open one directly (`/emoji cat` and `/gif cat` take the word along); plain Tab goes back to the tab row, as before.
+  > - **Emoji:** one long list under 14 headings: Recent, Smileys, Hearts and feelings, Hands and body, People, Animals and plants, Food and drink, Places and travel, Sky and time, Activities, Clothes, Objects, Symbols, Flags. A bar of icons jumps to one and marks the one you are in; PageUp and PageDown do too. Typing searches all of them. The last 30 used are kept after a restart (`~/.local/state/someshell/emoji.json`).
+  > - **GIFs:** as decided in section 5; a full folder of saved ones scrolls.
+
+**Clipboard (Super+V)**
   > Decision (user, 2026-11-02): the clipboard history is its own island page, not `/clip` in search. It has no tab and no number (the header shows `Super+V`); only Super+V opens it, Super+V again closes it, Tab or a tab click goes back to the tab row.
   > - A filter field (text only; images show while it is empty), the history newest first (scrolls, up to 200), and the chosen entry in full beside it: the whole text (read with `cliphist decode`) or the picture. Images list their size.
   > - Enter or a click copies it back and closes; Delete or a right click removes it from the history.
@@ -403,7 +409,7 @@ Widget ideas: clock (poster style, huge), now playing, calendar, notes, system, 
   > - **The overview by finger:** in touch mode every window has a × that closes it, a tap beside the pages goes back, and the hints name taps and fingers, not keys.
   > - **Settings, Input page:** a Touch screen section (on/off, which monitor, pen on/off) only when one exists; the touch mapping is written with the monitors, not by hand.
 - **Capture tools:** done (the picker).
-- **GIFs** (user, 2026-12-24: "GIFs"; the details are Claude's): `/gif` in search.
+- **GIFs** (user, 2026-12-24: "GIFs"; the details are Claude's): `/gif` in search opens their page (section 3.4).
   - Nothing typed: what is trending; words search Klipy. The user's own key (Settings, Apps; kept in `shell.json`, never in the repo) is needed for both; saved GIFs work without one.
   - A grid of moving previews: small files are downloaded to `~/.cache/someshell/gif` and played from there, so nothing plays from the network. Down past the last row is the next page, Up past the first the one before.
   - **Enter copies the link** (chats show it as the moving GIF); **Shift+Enter copies the file**. **Ctrl+S or a right click saves it** (again: removes it) into the folder chosen in the row above: `~/Pictures/GIFs` and its folders. Typing a name and pressing "New folder" makes one. A saved one is a plain file and keeps its link beside it.

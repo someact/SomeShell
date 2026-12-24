@@ -198,7 +198,7 @@ Flickable {
         SetSection { text: "GIFs" }
         SetRow {
             label: "Klipy key"
-            hint: "For /gif in search. Yours, from partner.klipy.com; it stays on this machine."
+            hint: "For searching GIFs (/gif, or Ctrl+Tab from the clipboard). Yours, from partner.klipy.com; it stays on this machine."
             Row {
                 spacing: 8
                 SetButton {

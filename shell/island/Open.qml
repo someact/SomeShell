@@ -45,6 +45,8 @@ FocusScope {
                 Ui.detail = "";
             else
                 Ui.close();
+        } else if (Ui.picking && (event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab)) {
+            Ui.nextPick(event.key === Qt.Key_Tab ? 1 : -1);
         } else if (event.key === Qt.Key_Tab) {
             Ui.nextPage(1);
         } else if (event.key === Qt.Key_Backtab) {
@@ -398,10 +400,29 @@ FocusScope {
         onClicked: Ui.controlEdit = !Ui.controlEdit
     }
 
+    // Clipboard, emoji, GIFs: from one to the other (also Ctrl+Tab)
+    Row {
+        visible: Ui.picking
+        anchors.right: parent.right
+        anchors.rightMargin: 26
+        anchors.verticalCenter: head.verticalCenter
+        spacing: 6
+        Repeater {
+            model: Ui.extraPages.filter(p => Ui.picks.includes(p.id))
+            Chip {
+                required property var modelData
+                icon: modelData.icon
+                label: modelData.label
+                active: Ui.extra === modelData.id
+                onClicked: Ui.pick(modelData.id)
+            }
+        }
+    }
+
     // Pages live in two slots: on a switch the new page loads into the free
     // slot and slides in (from the side you moved toward) while it is wiped
     // in top to bottom; the old one fades out fast and is unloaded.
-    readonly property var files: ({ search: "pages/SearchPage.qml", control: "pages/ControlPage.qml", media: "pages/MediaPage.qml", notify: "pages/NotifyPage.qml", calendar: "pages/CalendarPage.qml", system: "pages/SystemPage.qml", power: "pages/PowerPage.qml", clipboard: "pages/ClipboardPage.qml", keys: "pages/KeysPage.qml", drop: "pages/DropPage.qml", share: "pages/SharePage.qml", auth: "pages/AuthPage.qml" })
+    readonly property var files: ({ search: "pages/SearchPage.qml", control: "pages/ControlPage.qml", media: "pages/MediaPage.qml", notify: "pages/NotifyPage.qml", calendar: "pages/CalendarPage.qml", system: "pages/SystemPage.qml", power: "pages/PowerPage.qml", clipboard: "pages/ClipboardPage.qml", emoji: "pages/EmojiPage.qml", gifs: "pages/GifPage.qml", keys: "pages/KeysPage.qml", drop: "pages/DropPage.qml", share: "pages/SharePage.qml", auth: "pages/AuthPage.qml" })
     readonly property int slide: 24
     property int slot: 0
     readonly property Item page: slot === 0 ? slotA : slotB
@@ -455,6 +476,11 @@ FocusScope {
         s.shift = 0;
     }
     function show() {
+        // Asked twice while the island opens (`current` gets its first value,
+        // then Component.onCompleted): a page built again would be without
+        // the text it was opened with (Ui.query)
+        if (page.info?.id === current.id)
+            return;
         // A switch during the last one: finish it at once
         if (fadeOut.running) {
             fadeOut.stop();

@@ -4,7 +4,7 @@ import Quickshell
 import Quickshell.Io
 import qs.core
 
-// GIFs for /gif in search (SomeShell.md section 5): trending and search from
+// GIFs for the GIFs page (/gif; SomeShell.md section 5): trending and search from
 // Klipy with the user's own key (shell.json "gif.key"), and the ones saved in
 // ~/Pictures/GIFs. lib/gif.sh does the asking and downloads the previews, so
 // only local files are played.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build shell/lib/emoji.tsv, the list behind /emoji in the island.
+# Build shell/lib/emoji.tsv, the list behind the emoji page (Super+.).
 #
 #   scripts/emoji-data.sh [max-version]
 #
@@ -9,7 +9,8 @@
 # CLDR English annotations (keywords). Needs curl and jq.
 #
 # One line per emoji, tab separated:  emoji  group  name  keywords
-# group is one of: smileys people animals food travel activities objects symbols flags
+# group is one of: smileys hearts hands people animals food travel sky activities
+# clothes objects symbols flags (Unicode's groups, the big ones split by subgroup)
 set -euo pipefail
 
 max="${1:-16.0}"
@@ -32,6 +33,16 @@ awk -F'\t' -v max="$max" '
         else if (g ~ /travel/) group = "travel"; else if (g ~ /activities/) group = "activities"
         else if (g ~ /objects/) group = "objects"; else if (g ~ /symbols/) group = "symbols"
         else if (g ~ /flags/) group = "flags"; else group = ""
+        whole = group
+        next
+    }
+    /^# subgroup: / {
+        s = $0; sub(/^# subgroup: /, "", s)
+        group = whole
+        if (s == "heart" || s == "emotion") group = "hearts"
+        else if (s ~ /^hand/ || s == "body-parts") group = "hands"
+        else if (s == "time" || s ~ /^sky/) group = "sky"
+        else if (s == "clothing") group = "clothes"
         next
     }
     /; fully-qualified/ {

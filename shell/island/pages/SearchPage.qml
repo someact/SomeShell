@@ -8,8 +8,8 @@ import "../../lib/calc.js" as Calc
 // 01 Search. Type to find apps, do math, or search the web; "/" lists the
 // commands. The page is as tall as its results, so the island grows and
 // shrinks while you type.
-//   /gif  GIFs (services/Gifs.qml)
-//   /emoji  emoji (Super+.)    /wall  wallpapers    /preset  presets    /edit  edit mode
+//   /emoji  the emoji page (Super+.)    /gif  the GIFs page; text after them goes along
+//   /wall  wallpapers    /preset  presets    /edit  edit mode
 //   /keys  the keybind list (Super+/)
 //   /quickshare  the Quick Share page
 //   /settings  the settings window
@@ -21,14 +21,12 @@ Item {
     readonly property string query: input.text
     readonly property string mode: modeOf(query)
     function modeOf(text) {
-        return text.startsWith("/emoji") ? "emoji"
-            : text.startsWith("/gif") ? "gif"
-            : text.startsWith("/wall") ? "wall"
+        return text.startsWith("/wall") ? "wall"
             : text.startsWith("/preset") ? "preset"
             : text.startsWith("/") ? "commands"
             : "apps";
     }
-    readonly property int columns: mode === "emoji" ? 9 : mode === "wall" || mode === "gif" ? 3 : 1
+    readonly property int columns: mode === "wall" ? 3 : 1
 
     property int sel: 0
     property var results: []
@@ -52,15 +50,14 @@ Item {
     function update() {
         sel = 0;
         const query = input.text;
+        // Pages of their own
+        const other = query.match(/^\/(emoji|gif)\s(.*)$/);
+        if (other)
+            return Ui.openPage(other[1] === "gif" ? "gifs" : "emoji", false, other[2].trim());
         const mode = modeOf(query);
         // The text after the command word
         const rest = mode === "apps" || mode === "commands" ? query : query.replace(/^\/\S+\s*/, "");
-        if (mode === "emoji") {
-            results = Emojis.search(rest, 45).map(e => ({ kind: "emoji", title: e.name, emoji: e.emoji, data: e }));
-        } else if (mode === "gif") {
-            Gifs.look(rest);
-            results = Gifs.items.map(g => ({ kind: "gif", title: g.title, data: g }));
-        } else if (mode === "wall") {
+        if (mode === "wall") {
             results = Wallpapers.search(rest, 12).map(f => ({ kind: "wall", title: f.name, thumb: f.thumb, data: f }));
         } else if (mode === "preset") {
             const q = rest.trim().toLowerCase();
@@ -113,14 +110,6 @@ Item {
                 input.text = r.data.cmd + " ";
             }
             break;
-        case "emoji":
-            Emojis.copy(r.data.emoji);
-            Ui.close();
-            break;
-        case "gif":
-            Gifs.copyLink(r.data);
-            Ui.close();
-            break;
         case "wall":
             Wallpaper.set(r.data.path);
             break;
@@ -132,26 +121,13 @@ Item {
     }
 
     function move(step) {
-        // Past the last row of GIFs is the next page, past the first the one before
-        if (mode === "gif" && Math.abs(step) > 1 && (sel + step >= results.length ? Gifs.turn(1) : sel + step < 0 && Gifs.turn(-1)))
-            return;
         if (results.length)
             sel = Math.max(0, Math.min(results.length - 1, sel + step));
     }
 
     onModeChanged: {
-        if (mode === "emoji") Emojis.load();
-        if (mode === "gif") Gifs.open();
         if (mode === "wall") Wallpapers.refresh();
         if (mode === "preset") Presets.refresh();
-    }
-    Connections {
-        target: Emojis
-        function onListChanged() { if (root.mode === "emoji") root.update(); }
-    }
-    Connections {
-        target: Gifs
-        function onItemsChanged() { if (root.mode === "gif") root.update(); }
     }
     Connections {
         target: Wallpapers
@@ -211,18 +187,6 @@ Item {
                 }
                 Keys.onPressed: event => {
                     const grid = root.columns > 1;
-                    const gif = root.mode === "gif" ? root.results[root.sel]?.data : null;
-                    if (gif && event.key === Qt.Key_S && (event.modifiers & Qt.ControlModifier)) {
-                        Gifs.keep(gif);
-                        event.accepted = true;
-                        return;
-                    }
-                    if (gif && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ShiftModifier)) {
-                        Gifs.copyFile(gif);
-                        Ui.close();
-                        event.accepted = true;
-                        return;
-                    }
                     if (event.key === Qt.Key_Down) root.move(root.columns);
                     else if (event.key === Qt.Key_Up) root.move(-root.columns);
                     else if (grid && event.key === Qt.Key_Right) root.move(1);
@@ -235,15 +199,6 @@ Item {
                 Txt {
                     visible: input.text === ""
                     text: "Apps, math, or / for commands"
-                    size: 26
-                    face: Theme.font.light
-                    color: Theme.ink.mute
-                    opacity: 0.6
-                }
-                Txt {
-                    visible: root.mode === "gif" && /^\/gif\s*$/.test(input.text)
-                    x: input.contentWidth + 12
-                    text: Gifs.place === "online" ? "Search KLIPY" : "Search the saved ones"
                     size: 26
                     face: Theme.font.light
                     color: Theme.ink.mute
@@ -340,50 +295,11 @@ Item {
             }
         }
 
-        // GIFs: where from, and the folder that saves go to
-        Flow {
-            visible: root.mode === "gif"
-            width: parent.width
-            spacing: 6
-            Chip {
-                visible: Gifs.hasKey
-                icon: "trending_up"
-                label: Gifs.words ? "Klipy" : "Trending"
-                active: Gifs.place === "online"
-                onClicked: Gifs.show("online", Gifs.folder)
-            }
-            Chip {
-                icon: "bookmark"
-                label: "Saved"
-                active: Gifs.place === "saved" && Gifs.folder === ""
-                onClicked: Gifs.show("saved", "")
-            }
-            Repeater {
-                model: Gifs.folders
-                Chip {
-                    required property string modelData
-                    icon: "folder"
-                    label: modelData
-                    active: Gifs.place === "saved" && Gifs.folder === modelData
-                    onClicked: Gifs.show("saved", modelData)
-                }
-            }
-            Chip {
-                visible: Gifs.words !== "" && Gifs.place === "saved" && !Gifs.folders.includes(Gifs.words)
-                icon: "create_new_folder"
-                label: "New folder " + Gifs.words
-                onClicked: {
-                    Gifs.newFolder(Gifs.words);
-                    input.text = "/gif ";
-                }
-            }
-        }
-
-        // Grids: emoji, wallpapers and GIFs
+        // Wallpapers
         Grid {
             visible: root.columns > 1
             columns: root.columns
-            spacing: root.mode === "emoji" ? 4 : 10
+            spacing: 10
 
             Repeater {
                 model: root.columns > 1 ? root.results : []
@@ -392,50 +308,28 @@ Item {
                     id: cell
                     required property var modelData
                     required property int index
-                    readonly property bool wall: modelData.kind === "wall" || gif
-                    readonly property bool gif: modelData.kind === "gif"
-                    width: wall ? (root.pageWidth - 20) / 3 : (root.pageWidth - 32) / 9
-                    height: wall ? width * 9 / 16 : width
-                    radius: wall ? 12 : 10
+                    width: (root.pageWidth - 20) / 3
+                    height: width * 9 / 16
+                    radius: 12
                     highlighted: index === root.sel
                     onClicked: root.activate(index)
-                    onRightClicked: if (gif) Gifs.keep(modelData.data)
                     onHoveredChanged: if (hovered) root.sel = index
 
-                    Text {
-                        anchors.centerIn: parent
-                        visible: !cell.wall
-                        text: cell.modelData.emoji ?? ""
-                        // fontconfig's emoji alias: the colour emoji font,
-                        // also for text-default ones like ☺ (else a text font
-                        // draws them black on the dark island)
-                        font.family: "emoji"
-                        font.pixelSize: 30
-                    }
                     Rectangle {
                         anchors.fill: parent
                         anchors.margins: 3
-                        visible: cell.wall
                         radius: 9
                         color: Theme.ink.raised
                         clip: true
                         Image {
                             anchors.fill: parent
-                            visible: !cell.gif
-                            source: cell.wall && !cell.gif && Wallpapers.ready[cell.modelData.thumb] ? "file://" + cell.modelData.thumb : ""
+                            source: Wallpapers.ready[cell.modelData.thumb] ? "file://" + cell.modelData.thumb : ""
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             cache: false
                         }
-                        AnimatedImage {
-                            visible: cell.gif
-                            anchors.fill: parent
-                            source: cell.gif ? Paths.url(cell.modelData.data.thumb) : ""
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                        }
                         Rectangle {
-                            visible: cell.gif ? Gifs.isKept(cell.modelData.data) : cell.wall && Wallpaper.shown(cell.modelData.data.path)
+                            visible: Wallpaper.shown(cell.modelData.data.path)
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
                             anchors.margins: 6
@@ -445,8 +339,7 @@ Item {
                             color: Theme.ink.accent
                             Icon {
                                 anchors.centerIn: parent
-                                name: cell.gif ? "bookmark" : "check"
-                                filled: cell.gif
+                                name: "check"
                                 size: 16
                                 color: Theme.ink.onAccent
                             }
@@ -461,15 +354,8 @@ Item {
             width: parent.width
             topPadding: 8
             bottomPadding: 8
-            text: root.mode === "gif" ? (Gifs.busy ? "Looking"
-                    : Gifs.error === "key" ? "Searching needs your Klipy key: Settings, Apps"
-                    : Gifs.error === "offline" ? "Klipy does not answer"
-                    : Gifs.error !== "" ? Gifs.error
-                    : Gifs.place === "online" ? "Nothing found"
-                    : Gifs.hasKey ? "Nothing saved here yet: Ctrl+S on a GIF" : "Nothing saved yet. Searching needs your Klipy key: Settings, Apps")
-                : root.mode === "wall" ? "No images in " + Wallpapers.folder
+            text: root.mode === "wall" ? "No images in " + Wallpapers.folder
                 : root.mode === "preset" ? "No presets yet: save one in edit mode"
-                : root.mode === "emoji" ? "No emoji found"
                 : "Type to search"
             caps: true
             color: Theme.ink.mute
@@ -479,8 +365,7 @@ Item {
         Row {
             spacing: 20
             Repeater {
-                model: root.mode === "gif" ? ["Enter copies the link", "Shift+Enter the file", "Ctrl+S saves", "↓ more"]
-                    : root.columns > 1 ? ["Arrows choose", "Enter picks", "Tab next page", "Esc close"] : ["↑ ↓ choose", "Enter opens", "Tab next page", "Esc close"]
+                model: root.columns > 1 ? ["Arrows choose", "Enter picks", "Tab next page", "Esc close"] : ["↑ ↓ choose", "Enter opens", "Tab next page", "Esc close"]
                 Txt {
                     required property string modelData
                     text: modelData

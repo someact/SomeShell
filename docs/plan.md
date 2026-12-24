@@ -347,10 +347,17 @@ Decision in `SomeShell.md`. Super+/ or `/keys`; `island/pages/KeysPage.qml`, `li
 - [x] The page: 68 rows read from Hyprland, filter by action or key. Drawn off screen (`QT_QPA_PLATFORM=offscreen`) as on 1920x1080 (four columns) and 1440x900 (three, scrolls), dark and light
 - [x] On the real desktop (2026-12-24): Super+/ opens and closes it, typing filters, `/keys`, Esc. A new island page also goes into `files` in `island/Open.qml`, or it shows "page comes in step 4"
 
+## Emoji categories, and pages side by side (2026-12-24)
+Decision in `SomeShell.md`, "Clipboard, Emoji, GIFs". `Ui.picks` / `Ui.pick(id)` / `Ui.nextPick(by)`, chips in `island/Open.qml`.
+- [x] Emoji page (`island/pages/EmojiPage.qml`): 13 categories and Recent; `scripts/emoji-data.sh` splits Unicode's groups by subgroup; the recent ones are kept in `emoji.json`; search puts whole words first and finds flags by country ("thailand" found nothing before)
+- [x] GIFs moved out of search into `island/pages/GifPage.qml`; `/emoji <words>` and `/gif <words>` go there
+- [x] The island built its page twice when it opened, and the second had lost the text it was opened with (Ctrl+Super+T gave an empty search): `show()` in `Open.qml`
+- [x] On the real desktop with real keys (2026-12-24): Super+V, Ctrl+Tab both ways, PageUp and PageDown, Super+. opens and closes, Enter on an emoji, a GIF's link and file. The light island only off screen
+
 ## GIFs (2026-12-24)
-Decision in `SomeShell.md`. `/gif` in search; `services/Gifs.qml`, `lib/gif.sh` (`SOMESHELL_GIF_API` points it at another server for tests).
+Decision in `SomeShell.md`. `/gif`; `services/Gifs.qml`, `lib/gif.sh` (`SOMESHELL_GIF_API` points it at another server for tests).
 - [x] Trending, search, pages, saved GIFs with folders, copy the link or the file, the key and filter in Settings, Apps. Tested against a stand-in server with made-up GIFs; 12 playing cost about 1 % of a core
-- [ ] With the real Klipy (user: needs a key from partner.klipy.com, pasted in Settings, Apps). Its documents do not show a whole answer: if `/gif` says "unexpected answer" or stays empty, look at `.data.data[].file` in `lib/gif.sh`
+- [x] With the real Klipy and the user's key (2026-12-24): trending, search (also Thai, `&` and `%`), the next page, nothing found, save, a new folder, take out again; about 0.3 s an answer, previews about 140 KB each
 
 ## Settings pages (2026-12-24)
 - [x] Clicked through on the PC (2026-12-24): an app list, the warmth slider, a folder that does not exist. Dark and light

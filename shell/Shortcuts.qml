@@ -16,7 +16,7 @@ Scope {
         media: () => Ui.toggle("media"),
         power: () => Ui.toggle("power"),
         clipboard: () => Ui.toggle("clipboard"),
-        emoji: () => Ui.openPage("search", false, "/emoji "),
+        emoji: () => Ui.toggle("emoji"),
         islandHide: () => Ui.hidden = !Ui.hidden,
         edit: () => Ui.editing ? Ui.endEdit() : Ui.edit(),
         lightDark: () => Config.theme.mode = Config.theme.mode === "dark" ? "light" : "dark",

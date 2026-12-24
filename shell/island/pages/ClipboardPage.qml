@@ -5,7 +5,7 @@ import qs.components
 import qs.services
 
 // Clipboard (Super+V). A page of its own with no tab: only the shortcut
-// opens it. Type to filter, arrows choose, Enter copies the entry back and
+// opens it; the emoji and GIFs pages are beside it (Ctrl+Tab). Type to filter, arrows choose, Enter copies the entry back and
 // closes, Delete drops it from the history. The chosen entry shows in full
 // beside the list (text, or the picture). A saved screenshot also shows its
 // file with Open, Folder and Path (Ctrl+O, Ctrl+F, Ctrl+P). Clear (or
@@ -339,7 +339,7 @@ Item {
         Row {
             spacing: 20
             Repeater {
-                model: root.chosen?.file ? ["↑ ↓ choose", "Enter copies", "Ctrl+O · F · P file", "Esc close"] : ["↑ ↓ choose", "Enter copies", "Del removes", "Esc close"]
+                model: root.chosen?.file ? ["↑ ↓ choose", "Enter copies", "Ctrl+O · F · P file", "Esc close"] : ["↑ ↓ choose", "Enter copies", "Del removes", "Ctrl+Tab emoji", "Esc close"]
                 Txt {
                     required property string modelData
                     text: modelData

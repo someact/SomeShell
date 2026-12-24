@@ -21,11 +21,31 @@ Singleton {
     // click leaves them for the tab row
     readonly property var extraPages: [
         { id: "clipboard", label: "Clipboard", icon: "content_paste", keys: "Super+V" },
+        { id: "emoji", label: "Emoji", icon: "mood", keys: "Super+." },
+        { id: "gifs", label: "GIFs", icon: "gif_box", keys: "/gif" },
         { id: "keys", label: "Keybinds", icon: "keyboard", keys: "Super+/" },
         { id: "drop", label: "Dropped", icon: "move_to_inbox", keys: "Drag & drop" },
         { id: "share", label: "Quick Share", icon: "share", keys: "Wi-Fi · Bluetooth" },
         { id: "auth", label: "Password", icon: "lock", keys: "An app asks" }
     ]
+
+    // The tabless pages for things to paste, side by side: Ctrl+Tab and the
+    // chips beside the title (Open.qml) go between them
+    readonly property var picks: ["clipboard", "emoji", "gifs"]
+    readonly property bool picking: picks.includes(extra)
+    function pick(id) {
+        if (id === extra)
+            return;
+        direction = picks.indexOf(id) > picks.indexOf(extra) ? 1 : -1;
+        query = "";
+        openedByHover = false;
+        extra = id;
+    }
+    function nextPick(by) {
+        const to = picks[(picks.indexOf(extra) + by + picks.length) % picks.length];
+        pick(to);
+        direction = by;
+    }
 
     property bool open: false
     property int page: 0
@@ -62,7 +82,7 @@ Singleton {
     property bool openedByHover: false
     // Hidden by Super+J until shown again
     property bool hidden: false
-    // Text for the search box when it opens (Super+. opens it on "/emoji ")
+    // Text for the search box when it opens ("/wall "), or for the emoji and GIFs pages
     property string query: ""
 
     // The monitor the island is on. It follows the mouse only while closed,
