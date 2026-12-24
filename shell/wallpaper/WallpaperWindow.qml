@@ -14,6 +14,9 @@ PanelWindow {
 
     required property ShellScreen modelData
     screen: modelData
+    // A monitor that goes off takes its screen away before the window
+    readonly property string output: modelData?.name ?? ""
+    readonly property size area: Qt.size(modelData?.width ?? 0, modelData?.height ?? 0)
     anchors.top: true
     anchors.bottom: true
     anchors.left: true
@@ -26,7 +29,7 @@ PanelWindow {
     WlrLayershell.namespace: "someshell:wallpaper"
     // somewall draws this monitor's wallpaper on the Background layer: this
     // window moves above it and draws nothing but widgets
-    readonly property bool live: Wallpaper.liveOn(modelData.name)
+    readonly property bool live: Wallpaper.liveOn(output)
     WlrLayershell.layer: live ? WlrLayer.Bottom : WlrLayer.Background
 
     Rectangle {
@@ -38,9 +41,9 @@ PanelWindow {
     // Two images: `a` lies on top of `b`. A new wallpaper loads into the hidden
     // one; once it is decoded, `a` fades in or out to reveal it.
     property bool showA: true
-    readonly property string still: Wallpaper.stillFor(modelData.name)
+    readonly property string still: Wallpaper.stillFor(output)
     // The picture's fit (its own setting)
-    readonly property int fill: WallSettings.fillFor(Wallpaper.pathFor(modelData.name))
+    readonly property int fill: WallSettings.fillFor(Wallpaper.pathFor(output))
     readonly property string source: Paths.url(still)
     onSourceChanged: {
         const hidden = showA ? b : a;
@@ -75,7 +78,7 @@ PanelWindow {
         property bool told: false
         function tell(x, y, down) {
             if (down || told)
-                Wallpaper.button(win.modelData.name, x, y, down);
+                Wallpaper.button(win.output, x, y, down);
             told = down;
         }
         onPressed: mouse => { if (mouse.button === Qt.LeftButton && win.live) tell(mouse.x, mouse.y, true); }
@@ -90,7 +93,7 @@ PanelWindow {
         visible: !win.live
         anchors.fill: parent
         fillMode: win.fill
-        sourceSize: Qt.size(win.modelData.width, win.modelData.height)
+        sourceSize: win.area
         asynchronous: true
         cache: false
         onStatusChanged: if (status === Image.Ready && source == win.source) win.showA = false
@@ -100,7 +103,7 @@ PanelWindow {
         visible: !win.live
         anchors.fill: parent
         fillMode: win.fill
-        sourceSize: Qt.size(win.modelData.width, win.modelData.height)
+        sourceSize: win.area
         asynchronous: true
         cache: false
         opacity: win.showA ? 1 : 0
@@ -113,7 +116,7 @@ PanelWindow {
     // Desktop widgets: drawn here (no extra full-screen surface), unloaded
     // while a game or a fullscreen window is on this monitor
     readonly property bool covered: GameMode.active
-        || Ui.fullscreenOn(Hyprland.monitors.values.find(m => m.name === win.modelData.name)?.activeWorkspace)
+        || Ui.fullscreenOn(Hyprland.monitors.values.find(m => m.name === win.output)?.activeWorkspace)
     Loader {
         active: Desktop.widgets.length > 0 && !win.covered
         sourceComponent: WidgetLayer {

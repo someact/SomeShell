@@ -23,7 +23,8 @@ PanelWindow {
     anchors.bottom: docked
     anchors.left: true
     anchors.right: true
-    implicitHeight: Math.round(modelData.height * 0.8)
+    // (`?.`: a monitor that goes off takes its screen away before the window)
+    implicitHeight: Math.round((modelData?.height ?? 0) * 0.8)
     exclusiveZone: docked ? dockBar.height + 2 * Theme.shape.floatGap
         : Theme.shape.band + (island.floating ? Theme.shape.floatGap : 0)
     color: "transparent"
@@ -133,8 +134,8 @@ PanelWindow {
         // x is computed, never anchored: an anchor that is later released
         // leaves x stuck and drops this binding. The screen's width is used,
         // as the window's own width reads as its default here.
-        x: !win.docked || Ui.open ? (win.modelData.width - width) / 2
-            : Math.max(8, Math.min(win.modelData.width - width - 8, dockBar.x + dockRow.x + islandSlot.x + islandSlot.width / 2 - width / 2))
+        x: !win.docked || Ui.open ? ((win.modelData?.width ?? 0) - width) / 2
+            : Math.max(8, Math.min((win.modelData?.width ?? 0) - width - 8, dockBar.x + dockRow.x + islandSlot.x + islandSlot.width / 2 - width / 2))
         bottomLine: Ui.open ? dockBar.y - Theme.shape.floatGap
             : dockBar.y + dockBar.height - (dockBar.height - restHeight) / 2
     }
