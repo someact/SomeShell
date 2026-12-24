@@ -163,6 +163,10 @@ Singleton {
                 property bool auto: true          // on between `from` and `to`
                 property string from: "20:00"
                 property string to: "07:00"
+                // From sunset to sunrise instead, near `city` (a time zone's
+                // name, "Asia/Bangkok"; empty = this machine's)
+                property bool sun: false
+                property string city: ""
                 property int temperature: 4200    // kelvin; lower is warmer
             }
         }

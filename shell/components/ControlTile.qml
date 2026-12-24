@@ -152,7 +152,7 @@ Item {
         Tile {
             icon: "nightlight"
             label: "Night light"
-            sub: NightLight.on ? NightLight.temperature + " K" : Config.nightLight.auto ? "From " + Config.nightLight.from : "Off"
+            sub: NightLight.on ? NightLight.temperature + " K" : Config.nightLight.auto ? "From " + NightLight.from : "Off"
             active: NightLight.on
             more: true
             onClicked: NightLight.toggle()

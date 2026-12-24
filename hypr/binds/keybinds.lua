@@ -210,15 +210,19 @@ hl.bind("SUPER + SHIFT + L", hl.dsp.exec_cmd("systemctl suspend || loginctl susp
 hl.bind("CTRL + SHIFT + ALT + SUPER + Delete", hl.dsp.exec_cmd("systemctl poweroff || loginctl poweroff"), { description = "Session: Shut down" })
 
 --##! Apps
-hl.bind("SUPER + Return", hl.dsp.exec_cmd(APPS.terminal), { description = "App: Terminal" })
-hl.bind("SUPER + T", hl.dsp.exec_cmd(APPS.terminal))
-hl.bind("CTRL + ALT + T", hl.dsp.exec_cmd(APPS.terminal))
-hl.bind("SUPER + E", hl.dsp.exec_cmd(APPS.fileManager), { description = "App: File manager" })
-hl.bind("SUPER + W", hl.dsp.exec_cmd(APPS.browser), { description = "App: Browser" })
-hl.bind("SUPER + C", hl.dsp.exec_cmd(APPS.codeEditor), { description = "App: Code editor" })
-hl.bind("SUPER + X", hl.dsp.exec_cmd(APPS.textEditor), { description = "App: Text editor" })
-hl.bind("CTRL + SUPER + SHIFT + ALT + W", hl.dsp.exec_cmd(APPS.office), { description = "App: Office" })
-hl.bind("CTRL + SUPER + V", hl.dsp.exec_cmd(APPS.volumeMixer), { description = "App: Volume mixer" })
+-- Looked up on the press: the settings window changes APPS while we run
+local function app(name)
+    return function() hl.dispatch(hl.dsp.exec_cmd(APPS[name])) end
+end
+hl.bind("SUPER + Return", app("terminal"), { description = "App: Terminal" })
+hl.bind("SUPER + T", app("terminal"))
+hl.bind("CTRL + ALT + T", app("terminal"))
+hl.bind("SUPER + E", app("fileManager"), { description = "App: File manager" })
+hl.bind("SUPER + W", app("browser"), { description = "App: Browser" })
+hl.bind("SUPER + C", app("codeEditor"), { description = "App: Code editor" })
+hl.bind("SUPER + X", app("textEditor"), { description = "App: Text editor" })
+hl.bind("CTRL + SUPER + SHIFT + ALT + W", app("office"), { description = "App: Office" })
+hl.bind("CTRL + SUPER + V", app("volumeMixer"), { description = "App: Volume mixer" })
 hl.bind("SUPER + I", hl.dsp.exec_cmd(SHELL_SETTINGS), { description = "App: Settings" })
 hl.bind("SUPER + Escape", hl.dsp.exec_cmd(SHELL_SETTINGS))
-hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd(APPS.taskManager), { description = "App: Task manager" })
+hl.bind("CTRL + SHIFT + Escape", app("taskManager"), { description = "App: Task manager" })

@@ -17,7 +17,11 @@ FloatingWindow {
         { id: "general", name: "General", icon: "tune" },
         { id: "displays", name: "Displays", icon: "desktop_windows" },
         { id: "input", name: "Input", icon: "mouse" },
-        { id: "power", name: "Power & lock", file: "Power", icon: "power_settings_new" }
+        { id: "power", name: "Power & lock", file: "Power", icon: "power_settings_new" },
+        { id: "night", name: "Night light", file: "Night", icon: "bedtime" },
+        { id: "apps", name: "Apps", icon: "apps" },
+        { id: "sharing", name: "Sharing", icon: "share" },
+        { id: "about", name: "About", icon: "info" }
     ]
     readonly property int index: Math.max(0, pages.findIndex(p => p.id === Ui.settingsPage))
     readonly property var page: pages[index]
