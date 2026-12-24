@@ -80,6 +80,9 @@ PanelWindow {
             GameOverlayPanel {
                 required property string modelData
                 kind: modelData
+                // Not over what the open island says
+                opacity: Ui.open && Ui.monitor === win.output && !win.editing ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                 editing: win.editing
             }
         }
