@@ -195,6 +195,39 @@ Flickable {
             }
         }
 
+        SetSection { text: "GIFs" }
+        SetRow {
+            label: "Klipy key"
+            hint: "For /gif in search. Yours, from partner.klipy.com; it stays on this machine."
+            Row {
+                spacing: 8
+                SetButton {
+                    visible: Config.gif.key === ""
+                    text: "Get one"
+                    icon: "open_in_new"
+                    onClicked: Run.app(["xdg-open", "https://partner.klipy.com"])
+                }
+                SetField {
+                    width: 260
+                    secret: true
+                    placeholder: "Paste it here"
+                    text: Config.gif.key
+                    onAccepted: t => Config.gif.key = t
+                }
+            }
+        }
+        SetRow {
+            visible: Config.gif.key !== ""
+            label: "Filter"
+            hint: "Hides GIFs that are not for everyone."
+            Select {
+                width: 200
+                options: [{ value: "off", label: "Off" }, { value: "low", label: "Low" }, { value: "medium", label: "Medium" }, { value: "high", label: "High" }]
+                value: Config.gif.filter
+                onPicked: v => Config.gif.filter = v
+            }
+        }
+
         SetSection { text: "Dock" }
         SetRow {
             label: "Pinned apps"

@@ -340,13 +340,18 @@ Decision in `SomeShell.md` ("Game overlay"). Super+G; `gameoverlay/`, `services/
 - [ ] With real games on the PC (user): Proton and Minecraft, the mouse after closing the edit view, what a panel costs in frames
 - [ ] On the tablet (user)
 
+## GIFs (2026-12-24)
+Decision in `SomeShell.md`. `/gif` in search; `services/Gifs.qml`, `lib/gif.sh` (`SOMESHELL_GIF_API` points it at another server for tests).
+- [x] Trending, search, pages, saved GIFs with folders, copy the link or the file, the key and filter in Settings, Apps. Tested against a stand-in server with made-up GIFs; 12 playing cost about 1 % of a core
+- [ ] With the real Klipy (user: needs a key from partner.klipy.com, pasted in Settings, Apps). Its documents do not show a whole answer: if `/gif` says "unexpected answer" or stays empty, look at `.data.data[].file` in `lib/gif.sh`
+
 ## Settings pages (2026-12-24)
 - [x] Night light (hours, or sunset to sunrise near a city from the system's time zone table, warmth shown while dragging), Apps (what opens what, the app keys, start with the session, a way to the dock), Sharing (Quick Share, its folder, Bluetooth), About (the machine, versions, restart, log, config check). App keys look their command up when pressed, so a change needs no reload
   - [ ] Changing the machine's name (needs root), a search over all settings
 
 ## Later steps
 - Step 7: lock screen, dock, settings window, installer (the overview moved up)
-- Step 8: GIFs, WARP, capture tools, game overlay (done), on-screen keyboard
+- Step 8: GIFs (done), WARP, capture tools, game overlay (done), on-screen keyboard
 
 ## Where each part can be built
 The tablet (one screen, battery, Wi-Fi, backlight, ARM, 8 GB) and the PC (two monitors, DDC, NVIDIA, Ethernet, games, pen) test different things. Build on either; check the "PC" or "tablet" parts on that machine before ticking.

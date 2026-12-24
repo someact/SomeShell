@@ -14,6 +14,7 @@ Singleton {
     property alias wallpaper: adapter.wallpaper
     property alias nightLight: adapter.nightLight
     property alias calendar: adapter.calendar
+    property alias gif: adapter.gif
     property alias share: adapter.share
     property alias lock: adapter.lock
     property alias idle: adapter.idle
@@ -149,6 +150,13 @@ Singleton {
                 property bool receive: true
                 // Where received files go (empty = ~/Downloads)
                 property string folder: ""
+            }
+
+            property JsonObject gif: JsonObject {
+                // The user's own Klipy key for /gif (partner.klipy.com);
+                // filter: off, low, medium, high
+                property string key: ""
+                property string filter: "medium"
             }
 
             property JsonObject calendar: JsonObject {
