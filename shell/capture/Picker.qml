@@ -10,8 +10,9 @@ import qs.services
 // chosen box. Hover (or a finger) lights a window, a click takes it, a drag
 // draws a box, Enter takes the whole monitor, Esc or a right click cancels;
 // with a touch screen the bar has buttons for both. The bar at the
-// bottom switches the mode (Screenshot, Text, Lens, Translate, Color; also
-// Tab, Shift+Tab, 1-5) and the Cursor switch (C). Color: a magnifier follows the pointer, a click takes
+// bottom switches the mode (Screenshot, Text, Lens, Translate, Color,
+// Record; also Tab, Shift+Tab, 1-6), the Cursor switch (C) and, for Record,
+// the Sound switch (S). Color: a magnifier follows the pointer, a click takes
 // the pixel.
 PanelWindow {
     id: win
@@ -263,11 +264,20 @@ PanelWindow {
             }
             // Mouse cursor in the screenshot (only Screenshot uses it)
             Chip {
+                visible: win.mode !== "record"
                 icon: "arrow_selector_tool"
                 label: "C  Cursor"
                 active: Config.capture.cursor
                 opacity: win.mode === "shot" ? 1 : 0.4
                 onClicked: Capture.toggleCursor()
+            }
+            // What the computer plays, in the recording
+            Chip {
+                visible: win.mode === "record"
+                icon: Config.capture.sound ? "volume_up" : "volume_off"
+                label: "S  Sound"
+                active: Config.capture.sound
+                onClicked: Capture.toggleSound()
             }
             // Enter and Esc for a finger
             Rectangle {
@@ -305,10 +315,12 @@ PanelWindow {
                 Capture.stepMode(1);
             else if (event.key === Qt.Key_Backtab)
                 Capture.stepMode(-1);
-            else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_5)
+            else if (event.key >= Qt.Key_1 && event.key < Qt.Key_1 + Capture.modes.length)
                 Capture.setMode(Capture.modes[event.key - Qt.Key_1].id);
-            else if (event.key === Qt.Key_C)
+            else if (event.key === Qt.Key_C && win.mode !== "record")
                 Capture.toggleCursor();
+            else if (event.key === Qt.Key_S && win.mode === "record")
+                Capture.toggleSound();
             else
                 return;
             event.accepted = true;

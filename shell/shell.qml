@@ -111,6 +111,12 @@ ShellRoot {
         }
     }
 
+    // The line around a region being recorded
+    LazyLoader {
+        active: Recorder.recording && Recorder.box !== null
+        RecordFrame {}
+    }
+
     // The lock screen, only while locked (or previewed)
     LazyLoader {
         active: Locker.shown

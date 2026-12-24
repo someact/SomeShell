@@ -9,7 +9,8 @@ import qs.core
 // a box, then cut it out (lib/capture.sh). Modes (the picker's bar): "shot"
 // (save and copy the picture), "text" (copy the text in it), "lens" (search it
 // with Google Lens in the browser), "translate" (Thai <-> English on the
-// island), "color" (copy a pixel's color). `screen()` takes the whole monitor
+// island), "color" (copy a pixel's color), "record" (a video of the box:
+// services/Recorder.qml, with sound by `Config.capture.sound`). `screen()` takes the whole monitor
 // at once, with no picker (PrtSc). `session` is set while picking.
 // `Config.capture.cursor` puts the mouse cursor in screenshots (the freeze
 // always takes both pictures, so the switch works while picking).
@@ -26,9 +27,10 @@ Singleton {
         { id: "text", label: "Text", icon: "text_fields", hint: "Drag a box around the text to copy it" },
         { id: "lens", label: "Lens", icon: "image_search", hint: "Drag a box to search it with Google Lens" },
         { id: "translate", label: "Translate", icon: "translate", hint: "Drag a box around the text · Thai ↔ English" },
-        { id: "color", label: "Color", icon: "colorize", hint: "Click a pixel to copy its color" }
+        { id: "color", label: "Color", icon: "colorize", hint: "Click a pixel to copy its color" },
+        { id: "record", label: "Record", icon: "screen_record", hint: "Drag a box · click a window · Enter: whole screen" }
     ]
-    // Switch the mode while picking (the picker's bar, Tab, 1-5)
+    // Switch the mode while picking (the picker's bar, Tab, 1-6)
     function setMode(m) {
         if (!session || !modes.some(x => x.id === m))
             return;
@@ -42,7 +44,7 @@ Singleton {
     }
 
     function start(m) {
-        if (picking || freezer.running || worker.running)
+        if (picking || freezer.running || worker.running || recordSoon.running || Locker.locked)
             return;
         mode = m;
         delay.interval = 350;
@@ -105,6 +107,11 @@ Singleton {
         Config.capture.cursor = !Config.capture.cursor;
     }
 
+    // The picker's Sound switch (S), for Record
+    function toggleSound() {
+        Config.capture.sound = !Config.capture.sound;
+    }
+
     function monitor(name) {
         return session?.monitors.find(m => m.name === name) ?? null;
     }
@@ -119,6 +126,11 @@ Singleton {
         const h = Math.min(Math.round(m.h * m.scale) - y, Math.round(box.h * m.scale));
         const kind = session.mode;
         session = null;
+        if (kind === "record") {
+            cleaner.running = true;
+            record(m, box);
+            return;
+        }
         if (w < 2 || h < 2)
             return cleaner.running = true;
         worker.kind = kind;
@@ -126,6 +138,26 @@ Singleton {
         const file = kind === "shot" && Config.capture.cursor && m.cursorFile ? m.cursorFile : m.file;
         worker.command = [script, kind, file, String(x), String(y), String(w), String(h)];
         worker.running = true;
+    }
+
+    // Whole layout pixels inside the monitor, not less than a video can be
+    function record(m, box) {
+        const x = Math.max(0, Math.round(box.x)), y = Math.max(0, Math.round(box.y));
+        const w = Math.min(Math.floor(m.w) - x, Math.round(box.w)), h = Math.min(Math.floor(m.h) - y, Math.round(box.h));
+        if (w < 16 || h < 16)
+            return Ui.showAlert("Not recorded", "The box is too small", "Record", "screen_record");
+        const all = x === 0 && y === 0 && w >= Math.floor(m.w) && h >= Math.floor(m.h);
+        recordSoon.output = m.name;
+        recordSoon.box = all ? null : { x: x, y: y, w: w, h: h, left: m.x, top: m.y };
+        recordSoon.restart();
+    }
+    // Once the picker is off the screen
+    Timer {
+        id: recordSoon
+        property string output: ""
+        property var box: null
+        interval: 250
+        onTriggered: Recorder.start(Config.capture.sound, output, box)
     }
 
     // Color mode: one pixel (layout pixels inside the monitor)

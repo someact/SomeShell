@@ -110,6 +110,8 @@ Singleton {
                 // Screenshots include the mouse cursor (the picker's Cursor
                 // switch, C; PrtSc follows it too)
                 property bool cursor: false
+                // Region recordings with what the computer plays (Sound, S)
+                property bool sound: false
             }
 
             property JsonObject theme: JsonObject {

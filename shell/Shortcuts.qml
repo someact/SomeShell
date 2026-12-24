@@ -38,7 +38,7 @@ Scope {
         lens: () => Capture.start("lens"),
         ocr: () => Capture.start("text"),
         translate: () => Capture.start("translate"),
-        recordRegion: () => Ui.showAlert("Record a region", "Not available yet. Ctrl+Alt+R records the screen", "Record", "screen_record"),
+        recordRegion: () => Recorder.recording ? Recorder.stop() : Capture.start("record"),
         recordScreen: () => root.record(false),
         recordScreenSound: () => root.record(true)
     })

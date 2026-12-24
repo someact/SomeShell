@@ -157,7 +157,7 @@ Scope {
 
         function toggle(): void { Recorder.toggle(false); }
         function sound(): void { Recorder.toggle(true); }
-        function state(): string { return JSON.stringify({ recording: Recorder.recording, seconds: Recorder.seconds, file: Recorder.file }); }
+        function state(): string { return JSON.stringify({ recording: Recorder.recording, seconds: Recorder.seconds, file: Recorder.file, box: Recorder.box, sound: Recorder.sound }); }
     }
 
     IpcHandler {
@@ -353,7 +353,8 @@ Scope {
     IpcHandler {
         target: "capture"
 
-        // shot or text: freeze the screens and open the picker
+        // shot, text, lens, translate, color or record: freeze the screens
+        // and open the picker
         function start(mode: string): void { Capture.start(mode || "shot"); }
         function cancel(): void { Capture.cancel(); }
         // Take a box (layout pixels on that monitor) without the mouse

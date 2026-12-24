@@ -433,7 +433,7 @@ Rules that fix the old bugs by design:
 > [!check] Tune-up (user, 2026-12-23: "let optimize our shell"; the choices are Claude's suggestions, agreed by the user; tasks in `docs/plan.md`, "Review and tune-up")
 > - The level meter on the resting island moves at 15 frames a second, not at the screen's rate.
 > - The strip along the bottom edge (swipe up) is there only in touch mode, so a mouse can click the lowest pixels. The first swipe after using the mouse may not count.
-> - Recording a region is not built: its key says "not available yet" until it is.
+> - **Recording a region** (user, 2026-12-24: "let continue build"; the details are Claude's): Super+Shift+R, a sixth mode "Record" of the capture picker (a box, a window's place, Enter for the whole monitor), with a Sound switch (S) that stays as it was left. A line stands around the box while it records, outside the picture. The same key stops it, as does the island.
 > - What comes with a downloaded wallpaper is never run as code in the shell (`shell/lib/condition.js`).
 
 Before building, reproduce each old bug on v1 and write down the cause, so the design really avoids it:
