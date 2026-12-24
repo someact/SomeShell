@@ -62,6 +62,12 @@ Singleton {
 
         onNotification: n => {
             n.tracked = true;
+            // Handed over by a live reload: it is in the history already
+            if (n.lastGeneration) {
+                root.kept.push(n);
+                root.adopt();
+                return;
+            }
             const id = root.nextId++;
             root.live[id] = n;
             const entry = {
@@ -81,6 +87,26 @@ Singleton {
         }
     }
 
+    // Notifications from before a live reload, tied to their history entries
+    // again (for their actions) once the history is read
+    property var kept: []
+    property bool read: false
+    function adopt() {
+        if (!read)
+            return;
+        for (const n of kept) {
+            const entry = history.find(e => !live[e.id] && e.app === (n.appName || "System") && e.summary === n.summary);
+            if (!entry)
+                continue;
+            live[entry.id] = n;
+            entry.actions = n.actions.map(a => ({ id: a.identifier, text: a.text }));
+            n.closed.connect(() => delete root.live[entry.id]);
+        }
+        if (kept.length)
+            history = history.slice();
+        kept = [];
+    }
+
     function save() {
         file.setText(JSON.stringify(history.map(n => ({ id: n.id, app: n.app, icon: n.icon, summary: n.summary, body: n.body, time: n.time, actions: [] }))));
     }
@@ -93,6 +119,9 @@ Singleton {
                 root.history = old.concat(root.history.filter(n => !old.some(o => o.id === n.id)));
                 root.nextId = Math.max(1, ...root.history.map(n => n.id + 1));
             } catch (e) {}
+            root.read = true;
+            root.adopt();
         }
+        onLoadFailed: root.read = true
     }
 }
