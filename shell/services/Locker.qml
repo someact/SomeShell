@@ -80,6 +80,10 @@ Singleton {
         if (!checking && !opening)
             password = password.slice(0, -1);
     }
+    function clear() {
+        if (!checking && !opening)
+            password = "";
+    }
     // Esc: clears the field; on an empty field it closes a preview
     function cancel() {
         if (checking || opening)

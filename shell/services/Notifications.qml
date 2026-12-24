@@ -68,23 +68,39 @@ Singleton {
                 root.adopt();
                 return;
             }
-            const id = root.nextId++;
-            root.live[id] = n;
-            const entry = {
-                id: id,
-                app: n.appName || "System",
-                icon: n.image || n.appIcon || "",
-                summary: n.summary,
-                body: n.body.replace(/<[^>]+>/g, ""),
-                time: Date.now(),
-                actions: n.actions.map(a => ({ id: a.identifier, text: a.text }))
-            };
-            root.history = [entry].concat(root.history).slice(0, 100);
-            root.save();
-            n.closed.connect(() => delete root.live[id]);
-            if (!root.dnd || n.urgency === NotificationUrgency.Critical)
-                Ui.showAlert(entry.summary, entry.body, entry.app, "notifications");
+            // Before the history is read: saving now would lose it
+            if (root.read)
+                root.take(n);
+            else
+                root.early.push(n);
         }
+    }
+    property var early: []
+    function ready() {
+        read = true;
+        adopt();
+        const waiting = early;
+        early = [];
+        for (const n of waiting)
+            take(n);
+    }
+    function take(n) {
+        const id = root.nextId++;
+        root.live[id] = n;
+        const entry = {
+            id: id,
+            app: n.appName || "System",
+            icon: n.image || n.appIcon || "",
+            summary: n.summary,
+            body: n.body.replace(/<[^>]+>/g, ""),
+            time: Date.now(),
+            actions: n.actions.map(a => ({ id: a.identifier, text: a.text }))
+        };
+        root.history = [entry].concat(root.history).slice(0, 100);
+        root.save();
+        n.closed.connect(() => delete root.live[id]);
+        if (!root.dnd || n.urgency === NotificationUrgency.Critical)
+            Ui.showAlert(entry.summary, entry.body, entry.app, "notifications");
     }
 
     // Notifications from before a live reload, tied to their history entries
@@ -115,13 +131,11 @@ Singleton {
         path: Paths.state + "/notifications.json"
         onLoaded: {
             try {
-                const old = JSON.parse(text());
-                root.history = old.concat(root.history.filter(n => !old.some(o => o.id === n.id)));
+                root.history = JSON.parse(text());
                 root.nextId = Math.max(1, ...root.history.map(n => n.id + 1));
             } catch (e) {}
-            root.read = true;
-            root.adopt();
+            root.ready();
         }
-        onLoadFailed: root.read = true
+        onLoadFailed: root.ready()
     }
 }

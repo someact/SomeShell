@@ -77,10 +77,10 @@ FocusScope {
         if (k === Qt.Key_Return || k === Qt.Key_Enter)
             Locker.submit();
         else if (k === Qt.Key_Backspace)
-            (event.modifiers & Qt.ControlModifier) ? Locker.password = "" : Locker.erase();
+            (event.modifiers & Qt.ControlModifier) ? Locker.clear() : Locker.erase();
         else if (k === Qt.Key_Escape)
             Locker.cancel();
-        else if (event.text.length > 0 && event.text.charCodeAt(0) >= 32 && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
+        else if (event.text.length > 0 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127 && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
             Locker.add(event.text);
         event.accepted = true;
     }

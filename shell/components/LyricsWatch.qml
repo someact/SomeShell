@@ -21,7 +21,10 @@ QtObject {
     onActiveChanged: sync()
     Component.onCompleted: sync()
     Component.onDestruction: {
+        // (`active` can still change after this, when its item goes)
         if (counted) {
+            counted = false;
+            active = false;
             Lyrics.viewers--;
             Media.watchers--;
         }

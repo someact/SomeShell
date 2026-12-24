@@ -52,7 +52,7 @@ Singleton {
         lines = [];
         reader.running = false;
         reader.command = [Quickshell.shellPath("lib/lyrics.sh"), title, artist, String(length)];
-        reader.asked = key;
+        reader.next = key;
         reader.running = true;
     }
 
@@ -181,7 +181,10 @@ Singleton {
 
     Process {
         id: reader
+        // What the running one looks up; a stopped one still ends with its own
         property string asked: ""
+        property string next: ""
+        onStarted: asked = next
         stdout: StdioCollector {
             onStreamFinished: root.parse(text, reader.asked)
         }

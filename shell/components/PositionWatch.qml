@@ -21,5 +21,9 @@ QtObject {
     }
     onActiveChanged: sync()
     Component.onCompleted: sync()
-    Component.onDestruction: if (counted) Media.watchers--
+    Component.onDestruction: {
+        // (`active` can still change after this, when its item goes)
+        active = false;
+        sync();
+    }
 }
