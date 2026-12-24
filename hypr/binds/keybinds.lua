@@ -148,10 +148,10 @@ end
 
 --# Send to the workspace left or right
 for _, keys in ipairs({ "SUPER + SHIFT + mouse_down", "SUPER + ALT + mouse_down", "SUPER + SHIFT + Page_Up", "SUPER + ALT + Page_Up", "CTRL + SUPER + SHIFT + Left" }) do
-    hl.bind(keys, function() hl.dispatch(hl.dsp.window.move({ workspace = workspace_step(-1) })) end, keys == "SUPER + SHIFT + Page_Up" and { description = "Window: Send to the workspace on the left" } or {})
+    hl.bind(keys, function() hl.dispatch(hl.dsp.window.move({ workspace = workspace_step(-1) })) end, keys == "SUPER + SHIFT + Page_Up" and { description = "Window: Send to the left workspace" } or {})
 end
 for _, keys in ipairs({ "SUPER + SHIFT + mouse_up", "SUPER + ALT + mouse_up", "SUPER + SHIFT + Page_Down", "SUPER + ALT + Page_Down", "CTRL + SUPER + SHIFT + Right" }) do
-    hl.bind(keys, function() hl.dispatch(hl.dsp.window.move({ workspace = workspace_step(1) })) end, keys == "SUPER + SHIFT + Page_Down" and { description = "Window: Send to the workspace on the right" } or {})
+    hl.bind(keys, function() hl.dispatch(hl.dsp.window.move({ workspace = workspace_step(1) })) end, keys == "SUPER + SHIFT + Page_Down" and { description = "Window: Send to the right workspace" } or {})
 end
 
 hl.bind("SUPER + ALT + S", hl.dsp.window.move({ workspace = "special:special", follow = false }), { description = "Window: Send to the scratchpad" })
@@ -196,7 +196,7 @@ hl.define_submap("virtual-machine", function()
             hl.exec_cmd("notify-send 'Keybinds off' 'Every key goes to the virtual machine. Super+Alt+F1 to leave' -a Hyprland")
             hl.dispatch(hl.dsp.submap("virtual-machine"))
         end
-    end, { submap_universal = true })
+    end, { submap_universal = true, description = "Session: Virtual machine gets every key" })
 end)
 
 --##! Test notifications

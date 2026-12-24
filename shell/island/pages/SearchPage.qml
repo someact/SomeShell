@@ -10,6 +10,7 @@ import "../../lib/calc.js" as Calc
 // shrinks while you type.
 //   /gif  GIFs (services/Gifs.qml)
 //   /emoji  emoji (Super+.)    /wall  wallpapers    /preset  presets    /edit  edit mode
+//   /keys  the keybind list (Super+/)
 //   /quickshare  the Quick Share page
 //   /settings  the settings window
 // The clipboard history has its own page (Super+V), not a command here.
@@ -41,6 +42,7 @@ Item {
         { cmd: "/wall", title: "Wallpaper", icon: "wallpaper", keys: "" },
         { cmd: "/preset", title: "Presets", icon: "dashboard_customize", keys: "" },
         { cmd: "/edit", title: "Edit desktop", icon: "edit", keys: "Ctrl+Super+E" },
+        { cmd: "/keys", title: "Keybinds", icon: "keyboard", keys: "Super+/" },
         { cmd: "/quickshare", title: "Quick Share", icon: "share", keys: "" },
         { cmd: "/settings", title: "Settings", icon: "settings", keys: "Super+I" }
     ]
@@ -100,6 +102,8 @@ Item {
         case "command":
             if (r.data.cmd === "/edit") {
                 Ui.edit();
+            } else if (r.data.cmd === "/keys") {
+                Ui.openPage("keys");
             } else if (r.data.cmd === "/quickshare") {
                 Share.openPage();
             } else if (r.data.cmd === "/settings") {

@@ -87,6 +87,7 @@ Design mockup, **approved** 2026-11-02 (round 2): https://claude.ai/artifact/6Lr
   > - Search and clipboard keep their own keys (the typed text and the list); Shift+Enter there is the right click too.
 - **Mouse:** move onto the island and it **peeks** (grows a little and shows more). Click it to open fully, click outside to close. When it was opened by hover, moving away closes it.
 - **Shortcuts to a page:** e.g. Super+V clipboard, Super+. emoji, Super+A control panel.
+- **Keybind list** (user, 2026-12-24: "build keybind list"; the details are Claude's): Super+/ or `/keys`, an island page with no tab. All keybinds at once in columns by group, as many columns as the screen fits; typing filters by action or by key ("super shift"). Read from Hyprland when it opens, never a list written by hand: a bind shows when it has a description ("Group: Action") in `keybinds.lua`. The numbers and the arrows are one row each.
 
 ### 3.1b Answers (2026-11-02)
 - **Two monitors:** the island follows the mouse to the monitor it is on. It can be turned off, or fixed to one monitor, in settings.

@@ -12,7 +12,7 @@ Scope {
     IpcHandler {
         target: "island"
 
-        // open search|control|media|notify|calendar|system|power|clipboard
+        // open search|control|media|notify|calendar|system|power|clipboard|keys
         function open(page: string): void { Ui.openPage(page || "search"); }
         function close(): void { Ui.close(); }
         function toggle(): void { Ui.toggle(); }

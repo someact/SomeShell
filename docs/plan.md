@@ -341,6 +341,11 @@ Decision in `SomeShell.md` ("Game overlay"). Super+G; `gameoverlay/`, `services/
 - [ ] With real games on the PC (user): Proton and Minecraft, the mouse after closing the edit view, what a panel costs in frames
 - [ ] On the tablet (user)
 
+## Keybind list (2026-12-24)
+Decision in `SomeShell.md`. Super+/ or `/keys`; `island/pages/KeysPage.qml`, `lib/binds.js` (groups, series, filter, columns).
+- [x] The page: 68 rows read from Hyprland, filter by action or key. Drawn off screen (`QT_QPA_PLATFORM=offscreen`) as on 1920x1080 (four columns) and 1440x900 (three, scrolls), dark and light
+- [x] On the real desktop (2026-12-24): Super+/ opens and closes it, typing filters, `/keys`, Esc. A new island page also goes into `files` in `island/Open.qml`, or it shows "page comes in step 4"
+
 ## GIFs (2026-12-24)
 Decision in `SomeShell.md`. `/gif` in search; `services/Gifs.qml`, `lib/gif.sh` (`SOMESHELL_GIF_API` points it at another server for tests).
 - [x] Trending, search, pages, saved GIFs with folders, copy the link or the file, the key and filter in Settings, Apps. Tested against a stand-in server with made-up GIFs; 12 playing cost about 1 % of a core

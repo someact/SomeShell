@@ -6,13 +6,9 @@ import qs.core
 import qs.services
 
 // Global shortcuts (appid "someshell"): the names hypr/binds/keybinds.lua
-// binds. Actions whose part is not built yet say which step brings it.
+// binds.
 Scope {
     id: root
-
-    function later(what, step) {
-        Ui.showAlert(what, "Comes in step " + step + " of the rebuild.", "SomeShell", "construction");
-    }
 
     readonly property var actions: ({
         island: () => Ui.toggle(),
@@ -32,7 +28,7 @@ Scope {
         mute: () => { Audio.toggleMute(); Ui.showLevel("volume"); },
         micMute: () => { Audio.toggleMic(); Ui.showLevel("mic"); },
         overview: () => Ui.toggleOverview(),
-        keys: () => later("Keybind list", 7),
+        keys: () => Ui.toggle("keys"),
         osk: () => Ui.toggleOsk(),
         overlay: () => GameOverlay.editing ? GameOverlay.close() : GameOverlay.open(),
         wallpaper: () => Ui.openPage("search", false, "/wall "),
