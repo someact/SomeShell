@@ -77,9 +77,11 @@ Singleton {
             }
 
             property JsonObject lock: JsonObject {
-                // Lock screen style: headline (A); island (B) and contents
-                // (C) come later (SomeShell.md section 5)
+                // Lock screen style: headline (A), island (B) or contents
+                // (C) (SomeShell.md section 5)
                 property string style: "headline"
+                // The line being sung, while a song with synced lyrics plays
+                property bool lyrics: true
             }
 
             property JsonObject idle: JsonObject {

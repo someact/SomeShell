@@ -49,6 +49,10 @@ Scope {
 
         function lock(): void { Locker.lock(); }
         function preview(): void { Locker.showPreview(); }
+        // Plays the unlock, in a preview only
+        function openPreview(): void { if (Locker.preview && !Locker.locked) Locker.open(); }
+        // headline, island or contents
+        function style(name: string): void { if (["headline", "island", "contents"].includes(name)) Config.lock.style = name; }
         // Ends a preview (never a real lock)
         function close(): void { if (Locker.preview) { Locker.password = ""; Locker.preview = false; } }
         function state(): string {

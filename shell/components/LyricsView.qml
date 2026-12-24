@@ -3,47 +3,13 @@ import qs.core
 import qs.services
 
 // Synced lyrics: the current line bright a third of the way down, the rest
-// dimmed, scrolling up as the song plays. Line changes are timed to each
-// line's start (one timer to the next line), not to the position reads.
+// dimmed, scrolling up as the song plays (Lyrics.current).
 // Plain lyrics are a still column to scroll by hand.
 Item {
     id: root
 
     readonly property bool synced: Lyrics.status === "synced"
-    property int current: -1
-
-    function update() {
-        if (!synced) {
-            current = -1;
-            next.stop();
-            return;
-        }
-        // A little early, like a karaoke screen
-        const now = Media.positionNow() + 0.2;
-        current = Lyrics.lineAt(now);
-        const following = Lyrics.lines[current + 1];
-        if (following && Media.playing) {
-            next.interval = Math.max(40, (following.t - now) * 1000 / (Media.player?.rate || 1));
-            next.restart();
-        } else {
-            next.stop();
-        }
-    }
-    Timer {
-        id: next
-        onTriggered: root.update()
-    }
-    Connections {
-        target: Media
-        function onPositionChanged() { root.update(); }
-        function onPlayingChanged() { root.update(); }
-    }
-    Connections {
-        target: Lyrics
-        function onLinesChanged() { root.update(); }
-        function onStatusChanged() { root.update(); }
-    }
-    Component.onCompleted: update()
+    readonly property int current: Lyrics.current
 
     Txt {
         id: label

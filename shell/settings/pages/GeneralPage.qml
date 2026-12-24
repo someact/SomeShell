@@ -60,15 +60,32 @@ Flickable {
         }
         SetRow {
             label: "Lock screen"
-            Select {
-                width: 240
-                options: [
-                    { value: "headline", label: "Headline" },
-                    { value: "island", label: "Island", enabled: false },
-                    { value: "contents", label: "Contents page", enabled: false }
-                ]
-                value: Config.lock.style
-                onPicked: v => Config.lock.style = v
+            hint: "The preview locks nothing; Esc closes it."
+            Row {
+                spacing: 8
+                SetButton {
+                    text: "Preview"
+                    icon: "visibility"
+                    onClicked: Locker.showPreview()
+                }
+                Select {
+                    width: 200
+                    options: [
+                        { value: "headline", label: "Headline" },
+                        { value: "island", label: "Island" },
+                        { value: "contents", label: "Contents page" }
+                    ]
+                    value: Config.lock.style
+                    onPicked: v => Config.lock.style = v
+                }
+            }
+        }
+        SetRow {
+            label: "Lyrics on the lock screen"
+            hint: "The line being sung, for songs with synced lyrics."
+            Switch {
+                checked: Config.lock.lyrics
+                onToggled: on => Config.lock.lyrics = on
             }
         }
 

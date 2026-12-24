@@ -1,8 +1,8 @@
 import QtQuick
-import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import qs.core
+import qs.components
 import qs.services
 import "../island"
 
@@ -192,28 +192,10 @@ Item {
     // Ears: the tab curves into the screen edge on both sides
     Repeater {
         model: root.ears && root.mode !== "quiet" ? 2 : 0
-        Shape {
+        Ear {
             required property int index
-            readonly property real e: Theme.shape.ear
-            x: index === 0 ? -e : root.width
-            y: 0
-            // 1 px wider, under the body: two shapes meeting edge to edge
-            // leave an antialiased seam the wallpaper shows through
-            width: e + 1
-            height: e
-            preferredRendererType: Shape.CurveRenderer
-            transform: Scale { xScale: index === 0 ? 1 : -1; origin.x: e / 2 }
-            ShapePath {
-                fillColor: Theme.ink.bg
-                strokeWidth: -1
-                startX: 0; startY: 0
-                PathLine { x: e + 1; y: 0 }
-                PathLine { x: e + 1; y: e }
-                PathLine { x: e; y: e }
-                // Quarter circle centred on the ear's bottom-left corner: the tab
-                // side flows into the screen edge
-                PathCubic { x: 0; y: 0; control1X: e; control1Y: e * 0.4477; control2X: e * 0.5523; control2Y: 0 }
-            }
+            flip: index === 1
+            x: flip ? root.width : -size
         }
     }
 

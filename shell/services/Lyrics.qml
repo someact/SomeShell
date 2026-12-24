@@ -8,6 +8,9 @@ import qs.core
 // caches them). Only looked up while `wanted` (a media page is open).
 //   status: "" (nothing asked), "loading", "synced", "plain", "instrumental",
 //          "none", "offline"
+// While synced, `current` is the line being sung (timed to each line's start
+// by one timer, not by the position reads) and `line` / `nextLine` its text.
+// A view keeps all this going with `LyricsWatch { active: ... }`.
 Singleton {
     id: root
 
@@ -56,6 +59,9 @@ Singleton {
     function parse(text, asked) {
         if (asked !== key)
             return;
+        // Nothing, and already asking again: a stopped lookup's end
+        if (text.trim() === "" && reader.running)
+            return;
         let r;
         try {
             r = JSON.parse(text);
@@ -72,10 +78,14 @@ Singleton {
         }
         const synced = [];
         for (const line of String(r.synced ?? "").split("\n")) {
-            const m = /^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/.exec(line.trim());
-            if (m)
-                synced.push({ t: Number(m[1]) * 60 + Number(m[2]), text: m[3] });
+            // A line sung more than once can carry several times
+            const words = line.trim().replace(/^(?:\[\d+:\d+(?:[.:]\d+)?\]\s*)+/, "");
+            const stamp = /\[(\d+):(\d+(?:[.:]\d+)?)\]/g;
+            const stamps = line.trim().slice(0, line.trim().length - words.length);
+            for (let m = stamp.exec(stamps); m; m = stamp.exec(stamps))
+                synced.push({ t: Number(m[1]) * 60 + Number(m[2].replace(":", ".")), text: words });
         }
+        synced.sort((a, b) => a.t - b.t);
         if (synced.length > 0) {
             lines = synced;
             status = "synced";
@@ -133,6 +143,40 @@ Singleton {
             }
         }
         return found;
+    }
+
+    // ── The line being sung ──
+    property int current: -1
+    readonly property string line: current >= 0 ? (lines[current]?.text ?? "") : ""
+    readonly property string nextLine: status === "synced" ? (lines[current + 1]?.text ?? "") : ""
+    function track() {
+        if (status !== "synced") {
+            current = -1;
+            following.stop();
+            return;
+        }
+        // A little early, like a karaoke screen
+        const now = Media.positionNow() + 0.2;
+        current = lineAt(now);
+        const after = lines[current + 1];
+        if (after && Media.playing) {
+            following.interval = Math.max(40, (after.t - now) * 1000 / (Media.player?.rate || 1));
+            following.restart();
+        } else {
+            following.stop();
+        }
+    }
+    onStatusChanged: track()
+    onLinesChanged: track()
+    Timer {
+        id: following
+        onTriggered: root.track()
+    }
+    Connections {
+        target: Media
+        enabled: root.status === "synced"
+        function onPositionChanged() { root.track(); }
+        function onPlayingChanged() { root.track(); }
     }
 
     Process {

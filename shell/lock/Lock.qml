@@ -11,9 +11,11 @@ Scope {
         locked: Locker.locked
 
         WlSessionLockSurface {
+            id: surface
             color: "black"
             LockPage {
                 anchors.fill: parent
+                monitor: surface.screen?.name ?? ""
             }
         }
     }
@@ -22,6 +24,7 @@ Scope {
         model: Locker.preview ? Quickshell.screens : []
 
         PanelWindow {
+            id: sample
             required property var modelData
             screen: modelData
             anchors.top: true
@@ -36,6 +39,7 @@ Scope {
 
             LockPage {
                 anchors.fill: parent
+                monitor: sample.modelData?.name ?? ""
             }
         }
     }
