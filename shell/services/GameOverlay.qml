@@ -88,6 +88,7 @@ Singleton {
             adapter.monitor = name;
         choosing = false;
         Hyprland.refreshToplevels();
+        look.restart();
         editing = true;
     }
     function close() {
@@ -109,7 +110,10 @@ Singleton {
 
     // ── What shows now ──
     function workspaceOf(name) { return Hyprland.monitors.values.find(m => m.name === name)?.activeWorkspace ?? null; }
-    readonly property bool inGame: GameMode.active || Ui.fullscreenOn(workspaceOf(monitor))
+    function gameOn(name) { return GameMode.active || Ui.fullscreenOn(workspaceOf(name)); }
+    readonly property bool inGame: gameOn(monitor)
+    // (Translate is wherever its window is)
+    readonly property bool translateInGame: gameOn(targetMonitor)
     function has(id) {
         if (id === "lyrics")
             return Media.playing && Lyrics.status === "synced" && Lyrics.shown;
@@ -125,7 +129,7 @@ Singleton {
             const p = panels[k.id];
             if (!p.on || name !== (k.id === "translate" ? targetMonitor : monitor))
                 continue;
-            if (editing ? k.id !== "translate" || has(k.id) : (!p.games || inGame) && has(k.id))
+            if (editing ? k.id !== "translate" || has(k.id) : (!p.games || (k.id === "translate" ? translateInGame : inGame)) && has(k.id))
                 out.push(k.id);
         }
         return out;
@@ -187,7 +191,15 @@ Singleton {
     property real gameSince: 0
     readonly property int played: gameSince > 0 ? Math.max(0, Math.floor((Clock.now - gameSince) / 60000)) : -1
     readonly property bool playedWanted: panels.clock.on && panels.clock.played && inGame
-    readonly property int gamePid: playedWanted ? (Hyprland.activeToplevel?.lastIpcObject?.pid ?? 0) : 0
+    readonly property int gamePid: playedWanted ? gameWindow()?.lastIpcObject?.pid ?? 0 : 0
+    // The fullscreen window on the overlay's monitor, else the focused one
+    // there: not a window used meanwhile on the other monitor
+    function gameWindow() {
+        const ws = workspaceOf(monitor);
+        const full = Hyprland.toplevels.values.find(t => t.workspace === ws && ((t.lastIpcObject?.fullscreen ?? 0) & 2));
+        const now = Hyprland.activeToplevel;
+        return full ?? (now?.workspace === ws ? now : null);
+    }
     onGamePidChanged: {
         if (gamePid > 0)
             age.exec(["ps", "-o", "etimes=", "-p", String(gamePid)]);
@@ -205,9 +217,19 @@ Singleton {
     readonly property string helper: Paths.home + "/.local/lib/someshell/someshell-watch"
     property bool helperThere: false
     property var languages: ["eng"]     // what tesseract can read
+    // Looked up when Translate is first wanted, and when the edit view opens
+    // (a `running:` binding would run it again on every change of a panel)
+    readonly property bool translateOn: panels.translate.on
+    onTranslateOnChanged: {
+        if (!translateOn)
+            return;
+        probe.running = true;
+        Hyprland.refreshToplevels();
+        look.restart();
+    }
+    onEditingChanged: if (editing) probe.running = true
     Process {
-        // Looked up when Translate is first wanted
-        running: root.panels.translate.on || root.editing
+        id: probe
         command: ["sh", "-c", "[ -x \"$1\" ] && echo yes || echo no; tesseract --list-langs 2>/dev/null | tail -n +2", "sh", root.helper]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -237,7 +259,8 @@ Singleton {
         return Qt.rect(i.at[0] - m.x + area.x * i.size[0], i.at[1] - m.y + area.y * i.size[1], area.w * i.size[0], area.h * i.size[1]);
     }
     function pickTarget() {
-        const t = Hyprland.activeToplevel;
+        // (Quickshell knows no active window until the focus first changes)
+        const t = Hyprland.activeToplevel ?? Hyprland.toplevels.values.find(t => t.lastIpcObject?.focusHistoryID === 0);
         if (t && adapter.areas[t.lastIpcObject?.class ?? ""])
             target = t.address;
     }
@@ -277,7 +300,7 @@ Singleton {
         target: Hyprland
         enabled: root.panels.translate.on || root.playedWanted
         function onRawEvent(event) {
-            if (["activewindowv2", "openwindow", "fullscreen", "changefloatingmode", "movewindowv2", "workspacev2"].includes(event.name)) {
+            if (["activewindowv2", "openwindow", "fullscreen", "changefloatingmode", "movewindowv2", "workspacev2", "moveworkspacev2", "monitoraddedv2", "monitorremovedv2"].includes(event.name)) {
                 Hyprland.refreshToplevels();
                 look.restart();
             }
@@ -292,7 +315,7 @@ Singleton {
 
     // What the helper should be doing: another window, box or language starts
     // it again
-    readonly property string watchKey: panels.translate.on && canTranslate && targetShown && area && !choosing && targetInfo?.stableId
+    readonly property string watchKey: panels.translate.on && (!panels.translate.games || translateInGame || editing) && canTranslate && targetShown && area && !choosing && targetInfo?.stableId
         ? [targetInfo.stableId, area.x.toFixed(4), area.y.toFixed(4), area.w.toFixed(4), area.h.toFixed(4), readLanguage].join(" ") : ""
     readonly property string readLanguage: panels.translate.read.split("+").every(l => languages.includes(l)) ? panels.translate.read : languages[0] ?? "eng"
     property int tries: 0
@@ -366,14 +389,19 @@ Singleton {
     }
     function ask(t) {
         asker.asked = t;
+        asker.askedInto = into;
         asker.command = [Quickshell.shellPath("lib/capture.sh"), "translate-quiet", t.replace(/\n/g, " "), into];
         asker.running = true;
     }
     Process {
         id: asker
         property string asked: ""
+        property string askedInto: ""
         stdout: StdioCollector { id: answer }
         onExited: {
+            // Another language was chosen meanwhile
+            if (askedInto !== root.into)
+                return root.translate();
             let r = null;
             try { r = JSON.parse(answer.text); } catch (e) {}
             root.failed = !r || !!r.error || !r.translation;

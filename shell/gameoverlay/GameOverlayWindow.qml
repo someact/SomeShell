@@ -127,7 +127,8 @@ PanelWindow {
                 box = Qt.rect(Math.min(from.x, x), Math.min(from.y, y), Math.abs(x - from.x), Math.abs(y - from.y));
             }
             onReleased: {
-                if (GameOverlay.setArea(win.output, box))
+                // A tap goes back: with a finger there is no other way
+                if ((box.width < 8 && box.height < 8) || GameOverlay.setArea(win.output, box))
                     GameOverlay.choosing = false;
                 box = Qt.rect(0, 0, 0, 0);
             }
@@ -147,7 +148,7 @@ PanelWindow {
                 caps: true
                 size: 13
                 color: "white"
-                text: "Drag a box around where the text appears · Esc: back"
+                text: "Drag a box around where the text appears · a click goes back"
             }
         }
 

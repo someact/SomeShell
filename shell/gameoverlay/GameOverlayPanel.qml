@@ -26,6 +26,11 @@ Item {
     readonly property rect area: GameOverlay.areaRect
     property real dragX: -1
     property real dragY: -1
+    function drop() {
+        dragX = -1;
+        dragY = -1;
+    }
+    onEditingChanged: if (!editing) drop()
     x: kind === "translate" ? Math.max(8, Math.min(sw - width - 8, area.x + area.width / 2 - width / 2))
         : dragX >= 0 ? dragX : Math.round((sw - width) * o.x)
     y: kind === "translate" ? (area.y + area.height + 10 + height < sh ? area.y + area.height + 10 : Math.max(8, area.y - height - 10))
@@ -81,6 +86,7 @@ Item {
             root.dragX = x;
             root.dragY = Math.max(0, Math.min(my, p.y - grip.y));
         }
+        onCanceled: root.drop()
         onReleased: {
             if (root.dragX < 0)
                 return;
@@ -88,8 +94,7 @@ Item {
                 x: Math.round(root.dragX / Math.max(1, root.sw - root.width) * 1e4) / 1e4,
                 y: Math.round(root.dragY / Math.max(1, root.sh - root.height) * 1e4) / 1e4
             });
-            root.dragX = -1;
-            root.dragY = -1;
+            root.drop();
         }
     }
 

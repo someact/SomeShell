@@ -112,7 +112,7 @@ An ARM tablet (Snapdragon, Arch Linux ARM) joins as the third machine; keyboard 
 - [x] The mouse wheel switches pages: over the tab row, or over a page with nothing to scroll (lists, lyrics, the calendar's month and sliders keep the wheel). Tested on the PC: tab row both ways, the System page, the clipboard list
 - [x] Power page: the line draws the edge while held, the corner marks close in, `Release · 3 2 1` rolls, the button inverts at the end and then runs; letting go pulls the line back. Tested with `SOMESHELL_DRY_POWER=1` by mouse: a full hold, an early release
 - [x] Full keyboard in the open island (decision in `SomeShell.md` 3.1): arrows move a mark (`Ui.kbItem`, `components/KeyRing.qml`) to the nearest clickable thing by position; Enter clicks, Shift+Enter right-clicks, Esc goes back a level (quick edit, a tile's page, close). Anything joins with `kbNav` + `kbClick`/`kbAlt`/`kbHold`/`kbStep` (Tap, Chip, ListRow, Tile, BarSlider, Field, calendar days, notifications, power buttons). With nothing marked Left/Right still switch pages; Search and clipboard keep their own list keys (Shift+Enter removes a clipboard entry). `island state` shows the mark. Tested on the tablet with real keys (ydotool): Control grid both ways, the Edit chip, the Sound slider (5% steps), Shift+Enter into Sound, Esc back and closed, Calendar arrows and days, Notifications, Power hold Enter (dry: a tap does nothing, a hold runs), dark and light
-  - [ ] On the PC: two monitors, Media with something playing
+  - [x] On the PC: two monitors, Media with something playing (2026-12-24, opened on each)
 
 ## Step 6: Edit desktop
 Decisions in `SomeShell.md` section 4 ("Decided, start of step 6"). Tablet first (one screen); per-monitor parts are checked on the PC.
@@ -335,6 +335,7 @@ Decision in `SomeShell.md` section 7. `install.sh` in the repo's root.
 Decision in `SomeShell.md` ("Game overlay"). Super+G; `gameoverlay/`, `services/GameOverlay.qml`, `watch/`.
 - [x] The window (only on a monitor where a panel shows), the edit view (drag, chips, options, quick actions), Lyrics, Performance, Clock with the played time, Timer, Crosshair. Tested on the PC over a fullscreen video, dark and light: Esc, Super+G, a dragged panel keeps its place, nothing mapped once no panel shows
 - [x] Translate: `someshell-watch` reads subtitles over a moving picture (white with an outline) and dark text on a light box; the box drawn by hand, the line in Thai beside it. About 8 to 12 % of one core while lines keep coming, no text in the picture costs nearly nothing
+  - [x] `agy`'s review (2026-12-24), each finding checked first. Fixed: Translate "only over games" read on without a game and looked at the wrong monitor, the played time followed a window on the other monitor, a new language kept the old one's answer, box drawing had no way out by finger. Found on the way: a short line in a roomy box ("Yes.") was never read. Clicks go through a panel (tested with a window that logs them). Not real: capturing without need (a still window: 3 captures in 6 s) and rotated windows (Hyprland sends them upright)
   - [ ] A line over a very busy picture can miss a word (a second look after 0.9 s mends most)
   - [ ] Japanese, Korean, Chinese: needs `tesseract-data-jpn` and so on; not tried
 - [ ] With real games on the PC (user): Proton and Minecraft, the mouse after closing the edit view, what a panel costs in frames
@@ -346,6 +347,7 @@ Decision in `SomeShell.md`. `/gif` in search; `services/Gifs.qml`, `lib/gif.sh` 
 - [ ] With the real Klipy (user: needs a key from partner.klipy.com, pasted in Settings, Apps). Its documents do not show a whole answer: if `/gif` says "unexpected answer" or stays empty, look at `.data.data[].file` in `lib/gif.sh`
 
 ## Settings pages (2026-12-24)
+- [x] Clicked through on the PC (2026-12-24): an app list, the warmth slider, a folder that does not exist. Dark and light
 - [x] Night light (hours, or sunset to sunrise near a city from the system's time zone table, warmth shown while dragging), Apps (what opens what, the app keys, start with the session, a way to the dock), Sharing (Quick Share, its folder, Bluetooth), About (the machine, versions, restart, log, config check). App keys look their command up when pressed, so a change needs no reload
   - [ ] Changing the machine's name (needs root), a search over all settings
 

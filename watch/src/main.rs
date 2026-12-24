@@ -269,7 +269,12 @@ impl Grey {
             }
             255
         };
-        let (mid, high) = (level(0.5), level(0.99));
+        let (mid, mut high) = (level(0.5), level(0.99));
+        // A short line in a roomy box is less than that hundredth: as few
+        // bright pixels as a word has
+        if high - mid < 40 {
+            high = level(1.0 - 80.0 / px.len().max(8000) as f64);
+        }
         let ink = (high - mid >= 40).then(|| ((mid + (high - mid) * 2 / 5) as u8, (mid + (high - mid) * 9 / 10) as u8));
         Grey { w, h, px, ink }
     }
@@ -343,7 +348,7 @@ fn difference(a: &[u8], b: &[u8]) -> f64 {
 // What tesseract is sure of in a page
 fn read_text(page: &[u8], languages: &str) -> Option<String> {
     let mut child = Command::new("tesseract")
-        .args(["stdin", "stdout", "-l", languages, "--psm", "6", "tsv"])
+        .args(["stdin", "stdout", "-l", languages, "--psm", "6", "-c", "tessedit_do_invert=0", "tsv"])
         // One core: the game needs the others
         .env("OMP_THREAD_LIMIT", "1")
         .stdin(Stdio::piped())
@@ -549,7 +554,8 @@ impl Watch {
         if second && same && letters(&text) <= letters(&self.told) {
             return;
         }
-        if !second && !text.is_empty() {
+        // (another line that came meanwhile gets a second look of its own)
+        if !(second && same) && !text.is_empty() {
             self.again = Some(Instant::now() + SECOND_LOOK);
         }
         say("text", &text);
